@@ -183,7 +183,7 @@ class contentParser:
     def _get_str_numbers(self, string):
         return re.findall(r"\b\d+\b", string)
 
-    def get_product_information(self, soup, searchtext: str) -> str:
+    def get_product_information(self, soup, searchtext: str) -> str | None:
         try:
             feature = soup.find("div", attrs={"id": "detailBullets_feature_div"})
 
@@ -226,7 +226,7 @@ class contentParser:
     def get_asin(self, soup) -> str:
         return self.get_product_information(soup, AMAZON_ASIN)
 
-    def get_image_url(self, soup, use_hd=False) -> str:
+    def get_image_url(self, soup, use_hd=False) -> str | None:
 
         if use_hd:
             type = AMAZON_STR_PICTURE_HD
@@ -245,7 +245,7 @@ class contentParser:
 
         return img_url
 
-    def get_genre(self, soup) -> str:
+    def get_genre(self, soup) -> str | None:
 
         try:
             genre = soup.find("tr", attrs={"class": "a-spacing-small po-genre"}).find(
@@ -260,7 +260,7 @@ class contentParser:
 
         return genre_string
 
-    def get_title(self, soup) -> str:
+    def get_title(self, soup) -> str | None:
 
         try:
             title = soup.find("span", attrs={"id": "productTitle"})
@@ -274,7 +274,7 @@ class contentParser:
 
         return title_string
 
-    def get_content(self, soup) -> str:
+    def get_content(self, soup) -> str | None:
 
         try:
             content = soup.find("div", attrs={"id": "productDescription"})
@@ -296,7 +296,7 @@ class contentParser:
 
         return title.strip()
 
-    def get_format(self, soup) -> str:
+    def get_format(self, soup) -> str | None:
         input = self.get_title(soup)
 
         if input:
@@ -355,7 +355,7 @@ class contentParser:
     def get_fsk_str(self, soup) -> str:
         return self.get_product_information(soup, AMAZON_STR_FSK)
 
-    def get_fsk(self, soup) -> int:
+    def get_fsk(self, soup) -> int | None:
         fsk = self.get_fsk_str(soup)
 
         try:
@@ -428,7 +428,7 @@ class contentParser:
     def get_release_year_str(self, soup) -> str:
         return self.get_product_information(soup, AMAZON_STR_RELEASE)
 
-    def get_release_year(self, soup) -> str:
+    def get_release_year(self, soup) -> str | None:
         ryear = self.get_release_year_str(soup)
 
         try:
