@@ -393,8 +393,9 @@ class contentParser:
     def get_runtime_str(self, soup) -> str:
         return self.get_product_information(soup, AMAZON_STR_RUNTIME)
 
-    def get_runtime_min(self, soup) -> int:
+    def get_runtime_min(self, soup) -> int | None:
         rtime = self.get_runtime_str(soup)
+        total_minutes = None
 
         try:
             str_count_hour = rtime.count(AMAZON_STR_HOUR) + rtime.count(
