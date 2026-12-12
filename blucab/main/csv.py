@@ -14,6 +14,8 @@ from contenthandler.tasks import task_import_csv
 
 import os
 
+MAX_CSV_UPLOAD_SIZE = 10 * 1024 * 1024  # 10 MB
+
 
 @login_required
 def csv_import(request):
@@ -31,6 +33,21 @@ def csv_import(request):
             )
 
         myfile = request.FILES["myfile"]
+        file_ext = os.path.splitext(myfile.name)[1].lower()
+        if file_ext != ".csv":
+            return render(
+                request,
+                "main/csv_import.html",
+                {"message": _("Only .csv files are allowed.")},
+            )
+
+        if myfile.size > MAX_CSV_UPLOAD_SIZE:
+            return render(
+                request,
+                "main/csv_import.html",
+                {"message": _("The uploaded file is too large (max. 10 MB).")},
+            )
+
         file_path = os.path.join(settings.BASE_DIR, "import")
 
         filestorage = FileSystemStorage(location=str(file_path))
