@@ -1,3 +1,4 @@
+import re
 from django import forms
 from django.utils.translation import gettext_lazy as _
 from dal import autocomplete
@@ -9,6 +10,8 @@ from .models import (
     MovieErrorReport,
     MovieViewLog,
 )
+
+SAFE_EAN_PATTERN = re.compile(r"^[A-Za-z0-9]{1,14}$")
 
 
 class UpdateUserSettings(forms.ModelForm):
@@ -105,6 +108,13 @@ class UpdateMovie(forms.ModelForm):
             ),
         }
 
+    def clean_ean(self):
+        ean = (self.cleaned_data.get("ean") or "").strip()
+        if not SAFE_EAN_PATTERN.fullmatch(ean):
+            raise forms.ValidationError(
+                _("EAN/GTIN may only contain letters and digits (max. 14 characters).")
+            )
+        return ean
 
 class UpdateMovieAsModerator(forms.ModelForm):
     class Meta:
@@ -167,6 +177,14 @@ class UpdateMovieAsModerator(forms.ModelForm):
                 },
             ),
         }
+
+    def clean_ean(self):
+        ean = (self.cleaned_data.get("ean") or "").strip()
+        if not SAFE_EAN_PATTERN.fullmatch(ean):
+            raise forms.ValidationError(
+                _("EAN/GTIN may only contain letters and digits (max. 14 characters).")
+            )
+        return ean
 
 
 class UpdateMovieUserList(forms.ModelForm):
