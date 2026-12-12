@@ -37,6 +37,9 @@ def csv_import(request):
         filename = filestorage.save(myfile.name, myfile)
 
         task = task_import_csv.delay(filename=filename, user_id=user.id)
+        owned_task_ids = request.session.get("owned_task_ids", [])
+        owned_task_ids.append(task.id)
+        request.session["owned_task_ids"] = owned_task_ids[-20:]
         messages.info(
             request, _("CSV import started in the background. Please wait...")
         )

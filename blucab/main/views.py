@@ -32,6 +32,24 @@ DEBUG = env.bool("DEBUG", False)
 ALLOW_MOVIE_ERROR_REPORT = env.bool("BLUCAB_ALLOW_MOVIE_ERROR_REPORT", True)
 
 MOVIES_PER_CHUNK = 30
+MAX_DB_ID = 9223372036854775807
+
+
+def _parse_positive_int(value):
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if 0 < parsed <= MAX_DB_ID else None
+
+
+def _parse_positive_int_list(values):
+    parsed_ids = []
+    for value in values:
+        parsed = _parse_positive_int(value)
+        if parsed is not None:
+            parsed_ids.append(parsed)
+    return parsed_ids
 
 
 class RegexReplace(Func):
@@ -277,8 +295,13 @@ def view(request):
     if selected_cabinet:
         if selected_cabinet == "none":
             movieuserlist = movieuserlist.filter(cabinet__isnull=True)
-        elif selected_cabinet:
-            movieuserlist = movieuserlist.filter(cabinet_id=selected_cabinet)
+        else:
+            cabinet_id = _parse_positive_int(selected_cabinet)
+            if cabinet_id is not None:
+                movieuserlist = movieuserlist.filter(cabinet_id=cabinet_id)
+                selected_cabinet = str(cabinet_id)
+            else:
+                selected_cabinet = ""
 
     if search_query:
         movieuserlist = movieuserlist.filter(
@@ -390,7 +413,9 @@ def view_list(request):
 
     if request.method == "POST":
         action = request.POST.get("action")
-        selected_ids = request.POST.getlist("selected_movies")
+        selected_ids = _parse_positive_int_list(
+            request.POST.getlist("selected_movies")
+        )
 
         if action and selected_ids:
             selected_movies = movieuserlist.filter(id__in=selected_ids)
@@ -408,13 +433,12 @@ def view_list(request):
                 selected_movies.update(viewed=True)
 
             elif action == "set_cabinet":
-                cabinet_id = request.POST.get("cabinet_id")
-                if cabinet_id:
-                    if cabinets.filter(id=cabinet_id).exists():
-                        selected_movies.update(cabinet_id=cabinet_id)
-                    else:
-                        messages.error(request, "Invalid cabinet selection.")
-                        return redirect("view_list")
+                cabinet_id = _parse_positive_int(request.POST.get("cabinet_id"))
+                if cabinet_id is not None and cabinets.filter(id=cabinet_id).exists():
+                    selected_movies.update(cabinet_id=cabinet_id)
+                else:
+                    messages.error(request, "Invalid cabinet selection.")
+                    return redirect("view_list")
 
             elif action == "unset_activated":
                 selected_movies.update(activated=False)
@@ -659,7 +683,7 @@ def view_log_list(request):
 
     if request.method == "POST":
         action = request.POST.get("action")
-        selected_ids = request.POST.getlist("selected_logs")
+        selected_ids = _parse_positive_int_list(request.POST.getlist("selected_logs"))
 
         if action == "delete" and selected_ids:
             logs_to_delete = view_logs.filter(id__in=selected_ids)
@@ -681,13 +705,23 @@ def view_log_list(request):
             )
         return redirect("view_log_list")
 
-    date_from = request.GET.get("date_from", "")
-    date_to = request.GET.get("date_to", "")
+    date_from = request.GET.get("date_from", "").strip()
+    date_to = request.GET.get("date_to", "").strip()
 
-    if date_from:
-        view_logs = view_logs.filter(view_date__gte=date_from)
-    if date_to:
-        view_logs = view_logs.filter(view_date__lte=date_to)
+    parsed_date_from = parse_date(date_from) if date_from else None
+    parsed_date_to = parse_date(date_to) if date_to else None
+
+    if parsed_date_from:
+        view_logs = view_logs.filter(view_date__date__gte=parsed_date_from)
+        date_from = parsed_date_from.isoformat()
+    else:
+        date_from = ""
+
+    if parsed_date_to:
+        view_logs = view_logs.filter(view_date__date__lte=parsed_date_to)
+        date_to = parsed_date_to.isoformat()
+    else:
+        date_to = ""
 
     view_logs = view_logs.order_by("-view_date")
 

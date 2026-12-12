@@ -19,6 +19,17 @@ from contenthandler.tasks import task_add_new_movie
 from decimal import Decimal, InvalidOperation
 
 
+MAX_DB_ID = 9223372036854775807
+
+
+def _parse_positive_int(value):
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if 0 < parsed <= MAX_DB_ID else None
+
+
 # Create your views here.
 def _save_inventory_session_defaults(request, session, user):
     update_fields = []
@@ -26,12 +37,18 @@ def _save_inventory_session_defaults(request, session, user):
     if "batch_number" in request.POST:
         raw_batch_number = request.POST.get("batch_number", "").strip()
 
-        try:
-            session.current_batch_number = (
-                int(raw_batch_number) if raw_batch_number else None
-            )
-        except ValueError:
-            return _("Enter a valid batch number.")
+        if raw_batch_number:
+            try:
+                batch_number = int(raw_batch_number)
+            except ValueError:
+                return _("Enter a valid batch number.")
+
+            if not (-2147483648 <= batch_number <= 2147483647):
+                return _("Enter a valid batch number.")
+
+            session.current_batch_number = batch_number
+        else:
+            session.current_batch_number = None
 
         update_fields.append("current_batch_number")
 
@@ -57,13 +74,15 @@ def _save_inventory_session_defaults(request, session, user):
         raw_cabinet_id = request.POST.get("default_cabinet", "").strip()
 
         if raw_cabinet_id:
+            cabinet_id = _parse_positive_int(raw_cabinet_id)
+            if cabinet_id is None:
+                return _("Select a valid cabinet.")
             try:
-                cabinet_id = int(raw_cabinet_id)
                 cabinet = UserCabinet.objects.get(
                     pk=cabinet_id,
                     user=user,
                 )
-            except (ValueError, UserCabinet.DoesNotExist):
+            except UserCabinet.DoesNotExist:
                 return _("Select a valid cabinet.")
         else:
             cabinet = None
@@ -113,9 +132,14 @@ def inventory_check(request):
             return redirect("inventory_check")
 
         if action == "check_manually":
+            entry_id = _parse_positive_int(request.POST.get("entry_id", "").strip())
+            if entry_id is None:
+                messages.error(request, _("Invalid movie selection."))
+                return redirect("inventory_check")
+
             entry = get_object_or_404(
                 MovieUserList.objects.select_related("movie"),
-                pk=request.POST.get("entry_id"),
+                pk=entry_id,
                 user=user,
             )
 
@@ -157,9 +181,14 @@ def inventory_check(request):
             return redirect("inventory_check")
 
         if action == "add_to_collection":
+            scan_id = _parse_positive_int(request.POST.get("scan_id", "").strip())
+            if scan_id is None:
+                messages.error(request, _("Invalid scan selection."))
+                return redirect("inventory_check")
+
             scan = get_object_or_404(
                 InventoryScan,
-                pk=request.POST.get("scan_id"),
+                pk=scan_id,
                 session=session,
             )
             existing_entry = MovieUserList.objects.filter(
@@ -475,9 +504,14 @@ def inventory_update(request, entry_id):
     cabinet_id = request.POST.get("cabinet_id", "").strip()
 
     if cabinet_id:
+        parsed_cabinet_id = _parse_positive_int(cabinet_id)
+        if parsed_cabinet_id is None:
+            messages.error(request, _("Select a valid cabinet."))
+            return redirect("inventory_check")
+
         cabinet = get_object_or_404(
             UserCabinet,
-            pk=cabinet_id,
+            pk=parsed_cabinet_id,
             user=request.user,
         )
     else:
