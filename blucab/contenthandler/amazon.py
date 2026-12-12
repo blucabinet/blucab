@@ -1,6 +1,7 @@
 from bs4 import BeautifulSoup
 import requests
 import re
+from urllib.parse import urljoin, urlparse
 
 from environs import Env
 
@@ -8,6 +9,7 @@ env = Env()
 env.read_env()
 
 AMAZON_BASE_URL = "https://www.amazon.de"
+AMAZON_REQUEST_TIMEOUT = 15
 AMAZON_ASIN = "ASIN"
 AMAZON_STR_FSK = "Alterseinstufung"
 AMAZON_STR_FSK_NO = "Freigegeben ohne Altersbeschränkung"
@@ -144,15 +146,30 @@ class contentParser:
         },
     )
 
+    @staticmethod
+    def _build_safe_product_url(href: str) -> str | None:
+        if not isinstance(href, str) or not href.strip():
+            return None
+
+        product_url = urljoin(AMAZON_BASE_URL, href.strip())
+        parsed = urlparse(product_url)
+
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return None
+
+        return product_url
+
     def __init__(self, search_term, item_limit=1):
         self.search_link_list = []
         self.soups = []
 
-        # The webpage URL for searches
-        URL = AMAZON_BASE_URL + "/s?k=" + search_term + "&ref=nb_sb_noss"
-
         # HTTP Request
-        webpage = requests.get(URL, headers=self.HEADERS)
+        webpage = requests.get(
+            f"{AMAZON_BASE_URL}/s",
+            params={"k": search_term, "ref": "nb_sb_noss"},
+            headers=self.HEADERS,
+            timeout=AMAZON_REQUEST_TIMEOUT,
+        )
 
         if webpage.status_code != 200:
             print(f"An parsing error occurred with status {webpage.status_code}")
@@ -168,14 +185,20 @@ class contentParser:
         for link in links:
             self.search_link_list.append(link.get("href"))
 
-        for i in range(len(self.search_link_list)):
+        for href in self.search_link_list:
+            product_url = self._build_safe_product_url(href)
+            if not product_url:
+                continue
+
             new_webpage = requests.get(
-                AMAZON_BASE_URL + self.search_link_list[i], headers=self.HEADERS
+                product_url,
+                headers=self.HEADERS,
+                timeout=AMAZON_REQUEST_TIMEOUT,
             )
 
             self.soups.append(BeautifulSoup(new_webpage.content, "lxml"))
 
-            if i == item_limit - 1:
+            if len(self.soups) >= item_limit:
                 break
 
         return
