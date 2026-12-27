@@ -8,6 +8,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 from django.urls import reverse_lazy, reverse
@@ -20,6 +21,7 @@ from .models import (
     MovieViewLog,
 )
 from .forms import AddMovieForm, MovieErrorReportForm, MovieViewLogForm
+from .utils import get_safe_next_url
 from contenthandler.tasks import task_add_new_movie
 
 
@@ -520,9 +522,9 @@ def add_movie(request):
                 msg = _(
                     "Movie '<a href='%(edit_url)s' class='alert-link'>%(title)s</a>' successfully added to your <a href='%(url)s' class='alert-link'>collection</a>"
                 ) % {
-                    "url": url,
-                    "edit_url": f"{edit_url}?next={request.path}",
-                    "title": title,
+                    "url": escape(url),
+                    "edit_url": escape(f"{edit_url}?next={request.path}"),
+                    "title": escape(title),
                 }
 
                 messages.success(request, mark_safe(msg))
@@ -554,8 +556,8 @@ def add_movie(request):
                     msg = _(
                         "The movie '%(title)s' is already in your collection. <a href='%(edit_url)s' class='alert-link'>Edit</a>"
                     ) % {
-                        "title": movie_by_ean.title_clean,
-                        "edit_url": f"{edit_url}?next={request.path}",
+                        "title": escape(movie_by_ean.title_clean),
+                        "edit_url": escape(f"{edit_url}?next={request.path}"),
                     }
 
                     messages.warning(request, mark_safe(msg))
@@ -617,7 +619,7 @@ def add_view_log(request, mu_id):
         id=mu_id,
         user=request.user,
     )
-    next_url = request.GET.get("next", "view")
+    next_url = get_safe_next_url(request, request.GET.get("next"), default="view")
 
     if request.method == "POST":
         form = MovieViewLogForm(request.POST)
@@ -657,7 +659,7 @@ def add_view_log(request, mu_id):
 
 @login_required
 def delete_view_log(request, log_id):
-    next_url = request.GET.get("next", "view")
+    next_url = get_safe_next_url(request, request.GET.get("next"), default="view")
 
     if request.method == "POST":
         log = get_object_or_404(
@@ -756,14 +758,12 @@ def report_movie_error(request, movie_id):
             report.user = request.user
             report.save()
 
-        next_url = request.POST.get("next")
-        if next_url:
-            return redirect(next_url)
-        return redirect("view")
+        next_url = get_safe_next_url(request, request.POST.get("next"), default="view")
+        return redirect(next_url)
     else:
         form = MovieErrorReportForm()
 
-    next_url = request.GET.get("next", "")
+    next_url = get_safe_next_url(request, request.GET.get("next"), default="")
 
     return render(
         request,

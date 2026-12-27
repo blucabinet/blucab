@@ -8,6 +8,7 @@ from .forms import (
     UpdateMovie,
     UpdateMovieAsModerator,
 )
+from .utils import get_safe_next_url
 
 
 @login_required
@@ -61,17 +62,15 @@ def movie_settings(request, movie_id):
         if form.is_valid():
             form.save()
 
-        next_url = request.POST.get("next")
-        if next_url:
-            return redirect(next_url)
-        return redirect("view")
+        next_url = get_safe_next_url(request, request.POST.get("next"), default="view")
+        return redirect(next_url)
     else:
         if reduced_edit:
             form = UpdateMovieAsModerator(instance=movie_model)
         else:
             form = UpdateMovie(instance=movie_model)
 
-    next_url = request.GET.get("next", "")
+    next_url = get_safe_next_url(request, request.GET.get("next"), default="")
 
     return render(
         request,
@@ -91,10 +90,8 @@ def user_movie_settings(request, movie_id):
 
     if request.method == "POST" and "delete" in request.POST:
         user_movie_model.delete()
-        next_url = request.POST.get("next")
-        if next_url:
-            return redirect(next_url)
-        return redirect("view")
+        next_url = get_safe_next_url(request, request.POST.get("next"), default="view")
+        return redirect(next_url)
 
     if request.method == "POST":
         form = UpdateMovieUserList(request.POST, instance=user_movie_model, user=user)
@@ -102,14 +99,14 @@ def user_movie_settings(request, movie_id):
         if form.is_valid():
             form.save()
 
-            next_url = request.POST.get("next")
-            if next_url:
-                return redirect(next_url)
-            return redirect("view")
+            next_url = get_safe_next_url(
+                request, request.POST.get("next"), default="view"
+            )
+            return redirect(next_url)
     else:
         form = UpdateMovieUserList(instance=user_movie_model, user=user)
 
-    next_url = request.GET.get("next", "")
+    next_url = get_safe_next_url(request, request.GET.get("next"), default="")
 
     return render(
         request,

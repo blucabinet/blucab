@@ -136,15 +136,17 @@
                                 EAN/GTIN: {{mu.movie.ean}}<br>
                             {% endif %}
                             {% if mu.movie.asin %}
-                                ASIN: <a href="https://www.amazon.de/dp/{{mu.movie.asin}}" target="_blank">{{mu.movie.asin}}</a><br>
+                                ASIN: <a href="https://www.amazon.de/dp/{{mu.movie.asin}}" target="_blank" rel="noopener noreferrer">{{mu.movie.asin}}</a><br>
                             {% endif %}
                             {% if mu.movie.imdb_id %}
-                                IMDb: <a href="https://www.imdb.com/de/title/{{mu.movie.imdb_id}}" target="_blank">{{mu.movie.imdb_id}}</a><br>
+                                IMDb: <a href="https://www.imdb.com/de/title/{{mu.movie.imdb_id}}" target="_blank" rel="noopener noreferrer">{{mu.movie.imdb_id}}</a><br>
                             {% endif %}
 
                             {% if is_user_view %}
                                 {% if mu.url_custom %}
-                                    {% trans "Custom URL" %}: <a href="{{mu.url_custom}}" target="_blank">{{mu.url_name}}</a>
+                                    {% if mu.url_custom|lower|slice:":7" == "http://" or mu.url_custom|lower|slice:":8" == "https://" %}
+                                        {% trans "Custom URL" %}: <a href="{{mu.url_custom}}" target="_blank" rel="noopener noreferrer">{{mu.url_name}}</a>
+                                    {% endif %}
                                 {% endif %}
                             {% endif %}
                         </p>

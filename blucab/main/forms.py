@@ -1,5 +1,7 @@
 import re
 from django import forms
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.utils.translation import gettext_lazy as _
 from dal import autocomplete
 from .models import (
@@ -243,6 +245,21 @@ class UpdateMovieUserList(forms.ModelForm):
             raise forms.ValidationError(_("This inventory code is already in use."))
 
         return inventory_code
+
+    def clean_url_custom(self):
+        url_custom = (self.cleaned_data.get("url_custom") or "").strip()
+        if not url_custom:
+            return ""
+
+        validator = URLValidator(schemes=["http", "https"])
+        try:
+            validator(url_custom)
+        except ValidationError:
+            raise forms.ValidationError(
+                _("Enter a valid URL starting with http:// or https://.")
+            )
+
+        return url_custom
 
 
 class CabinetAddForm(forms.ModelForm):
