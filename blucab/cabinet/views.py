@@ -7,18 +7,11 @@ from .models import UserCabinet
 from .forms import (
     CabinetAddForm,
     CabinetDeleteForm,
+    CabinetRenameForm,
 )
 
 
-class CabinetCreateView(LoginRequiredMixin, CreateView):
-    model = UserCabinet
-    form_class = CabinetAddForm
-    template_name = "cabinet/cabinet_add.html"
-
-    def form_valid(self, form):
-        form.instance.user = self.request.user
-        return super().form_valid(form)
-
+class CabinetViewMixin(LoginRequiredMixin):
     def get_form_kwargs(self):
         kwargs = super().get_form_kwargs()
         kwargs["user"] = self.request.user
@@ -43,7 +36,32 @@ class CabinetCreateView(LoginRequiredMixin, CreateView):
         )
 
 
-class CabinetDeleteView(LoginRequiredMixin, FormView):
+class CabinetCreateView(CabinetViewMixin, CreateView):
+    model = UserCabinet
+    form_class = CabinetAddForm
+    template_name = "cabinet/cabinet_add.html"
+
+    def form_valid(self, form):
+        form.instance.user = self.request.user
+        return super().form_valid(form)
+
+
+class CabinetRenameView(CabinetViewMixin, FormView):
+    form_class = CabinetRenameForm
+    template_name = "cabinet/cabinet_rename.html"
+
+    def form_valid(self, form):
+        cabinet_to_rename = form.cleaned_data["cabinet"]
+        new_name = form.cleaned_data["new_name"]
+
+        if cabinet_to_rename.user == self.request.user:
+            cabinet_to_rename.name = new_name
+            cabinet_to_rename.save(update_fields=["name"])
+
+        return super().form_valid(form)
+
+
+class CabinetDeleteView(CabinetViewMixin, FormView):
     form_class = CabinetDeleteForm
     template_name = "cabinet/cabinet_delete.html"
 
@@ -54,26 +72,3 @@ class CabinetDeleteView(LoginRequiredMixin, FormView):
             cabinet_to_delete.delete()
 
         return super().form_valid(form)
-
-    def get_form_kwargs(self):
-        kwargs = super().get_form_kwargs()
-        kwargs["user"] = self.request.user
-        return kwargs
-
-    def get_context_data(self, **kwargs):
-        context = super().get_context_data(**kwargs)
-        next_url = get_safe_next_url(
-            self.request,
-            self.request.GET.get("next") or self.request.POST.get("next"),
-            default="",
-        )
-        if next_url:
-            context["next_url"] = next_url
-        return context
-
-    def get_success_url(self):
-        return get_safe_next_url(
-            self.request,
-            self.request.POST.get("next"),
-            default=reverse_lazy("view"),
-        )
