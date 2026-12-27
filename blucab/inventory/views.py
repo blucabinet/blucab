@@ -9,10 +9,10 @@ from django.utils.translation import gettext_lazy as _
 
 from main.models import (
     UserSettings,
-    UserCabinet,
     MovieUserList,
     Movie,
 )
+from cabinet.models import UserCabinet
 from inventory.models import InventorySession, InventoryScan
 from contenthandler.tasks import task_add_new_movie
 

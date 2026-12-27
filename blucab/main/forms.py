@@ -5,13 +5,13 @@ from django.core.validators import URLValidator
 from django.utils.translation import gettext_lazy as _
 from dal import autocomplete
 from .models import (
-    UserCabinet,
     UserSettings,
     MovieUserList,
     Movie,
     MovieErrorReport,
     MovieViewLog,
 )
+from cabinet.models import UserCabinet
 
 SAFE_EAN_PATTERN = re.compile(r"^[A-Za-z0-9]{1,14}$")
 

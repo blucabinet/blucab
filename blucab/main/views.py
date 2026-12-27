@@ -15,11 +15,11 @@ from django.urls import reverse_lazy, reverse
 from .models import (
     User,
     UserSettings,
-    UserCabinet,
     MovieUserList,
     Movie,
     MovieViewLog,
 )
+from cabinet.models import UserCabinet
 from .forms import AddMovieForm, MovieErrorReportForm, MovieViewLogForm
 from .utils import get_safe_next_url
 from contenthandler.tasks import task_add_new_movie

@@ -5,6 +5,7 @@ from django.dispatch import receiver
 from django.db.models.signals import post_save
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
+from cabinet.models import UserCabinet
 
 
 class Format(models.Model):
@@ -181,29 +182,6 @@ class Movie(models.Model):
 
     def __str__(self):
         return self.title_clean
-
-
-class UserCabinet(models.Model):
-    user = models.ForeignKey(
-        User,
-        on_delete=models.CASCADE,
-        related_name="usercabinetlist",
-        verbose_name=_("User"),
-    )
-    name = models.CharField(
-        max_length=100, blank=False, null=True, verbose_name=_("Cabinet Name")
-    )
-
-    class Meta:
-        unique_together = (
-            "user",
-            "name",
-        )
-        verbose_name = _("Cabinet")
-        verbose_name_plural = _("Cabinets")
-
-    def __str__(self):
-        return self.name
 
 
 class MovieUserList(models.Model):

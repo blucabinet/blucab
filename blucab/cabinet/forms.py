@@ -1,6 +1,6 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
-from main.models import UserCabinet
+from .models import UserCabinet
 
 
 class CabinetAddForm(forms.ModelForm):

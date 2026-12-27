@@ -3,7 +3,6 @@ from .models import (
     Movie,
     MovieUserList,
     UserSettings,
-    UserCabinet,
     MovieViewLog,
     MovieErrorReport,
     Format,
@@ -62,12 +61,6 @@ class MovieAdmin(admin.ModelAdmin):
         "studios",
         "languages",
     ]
-
-
-@admin.register(UserCabinet)
-class UserCabinetAdmin(admin.ModelAdmin):
-    search_fields = ["name", "user__username"]
-    autocomplete_fields = ["user"]
 
 
 @admin.register(MovieUserList)
