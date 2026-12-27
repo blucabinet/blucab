@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     "main.apps.MainConfig",
     "register.apps.RegisterConfig",
     "inventory.apps.InventoryConfig",
+    "cabinet.apps.CabinetConfig",
     "django.contrib.humanize",
     "rest_framework",
     "knox",

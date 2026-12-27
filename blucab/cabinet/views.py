@@ -1,19 +1,19 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.views.generic import CreateView, FormView
 from django.urls import reverse_lazy
-from .models import UserCabinet
+from django.views.generic import CreateView, FormView
+from main.models import UserCabinet
+from main.utils import get_safe_next_url
 
 from .forms import (
     CabinetAddForm,
     CabinetDeleteForm,
 )
-from .utils import get_safe_next_url
 
 
 class CabinetCreateView(LoginRequiredMixin, CreateView):
     model = UserCabinet
     form_class = CabinetAddForm
-    template_name = "main/settings_user_cabinet_add.html"
+    template_name = "cabinet/cabinet_add.html"
 
     def form_valid(self, form):
         form.instance.user = self.request.user
@@ -45,7 +45,7 @@ class CabinetCreateView(LoginRequiredMixin, CreateView):
 
 class CabinetDeleteView(LoginRequiredMixin, FormView):
     form_class = CabinetDeleteForm
-    template_name = "main/settings_user_cabinet_delete.html"
+    template_name = "cabinet/cabinet_delete.html"
 
     def form_valid(self, form):
         cabinet_to_delete = form.cleaned_data["cabinet"]
