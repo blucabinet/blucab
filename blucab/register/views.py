@@ -7,7 +7,9 @@ from django.contrib.auth.models import User
 from django.contrib.auth.tokens import default_token_generator
 from django.contrib.auth.views import LoginView
 from django.contrib.sites.shortcuts import get_current_site
+from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
+from django.core.validators import validate_email
 from django.template.loader import render_to_string
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.translation import gettext as _
@@ -176,12 +178,15 @@ def delete_user_done(request):
 @login_required
 def change_email_request(request):
     user = request.user
+    original_email = user.email
 
     if request.method == "POST":
         form = EmailChangeForm(request.POST, instance=user)
         if form.is_valid():
             if EMAIL_ENABLED:
-                new_email = form.cleaned_data.get("email")
+                new_email = form.cleaned_data.get("email").strip().lower()
+                # Restore DB email because ModelForm mutates instance.email in memory.
+                user.email = original_email
 
                 current_site = get_current_site(request)
                 mail_subject = EMAIL_SUBJECT_PREFIX + _("Verify your new email address")
@@ -192,7 +197,9 @@ def change_email_request(request):
                         "domain": current_site.domain,
                         "protocol": "https:" if request.is_secure() else "http:",
                         "uid": urlsafe_base64_encode(force_bytes(user.pk)),
-                        "token": email_change_token_generator.make_token(user),
+                        "token": email_change_token_generator.make_token_for_email(
+                            user, new_email
+                        ),
                         "new_email": urlsafe_base64_encode(force_bytes(new_email)),
                     },
                 )
@@ -224,16 +231,29 @@ def change_email_request(request):
 
 
 def change_email_confirm(request, uidb64, token, new_email_b64):
+    new_email = None
     try:
         uid = force_str(urlsafe_base64_decode(uidb64))
         user = User.objects.get(pk=uid)
-        new_email = force_str(urlsafe_base64_decode(new_email_b64))
-    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        new_email = force_str(urlsafe_base64_decode(new_email_b64)).strip().lower()
+        validate_email(new_email)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist, ValidationError):
         user = None
 
-    if user is not None and email_change_token_generator.check_token(user, token):
+    if (
+        user is not None
+        and new_email
+        and email_change_token_generator.check_token_for_email(user, token, new_email)
+    ):
+        if User.objects.filter(email__iexact=new_email).exclude(pk=user.pk).exists():
+            messages.error(
+                request,
+                _("This email address is already used by another account."),
+            )
+            return redirect("settings")
+
         user.email = new_email
-        user.save()
+        user.save(update_fields=["email"])
         messages.success(
             request, _("Your email address has been updated successfully.")
         )
