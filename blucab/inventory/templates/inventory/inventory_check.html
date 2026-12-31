@@ -224,6 +224,12 @@
                                         </div>
 
                                     </div>
+                                    <div
+                                        id="inventory-defaults-status"
+                                        class="small mt-2 d-none"
+                                        role="status"
+                                        aria-live="polite"
+                                    ></div>
                                 </div>
                             </div>
                         </div>
@@ -755,6 +761,96 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const defaultCabinetSelect = document.getElementById('inventory-default-cabinet');
     const defaultShelfSelect = document.getElementById('inventory-default-shelf');
+    const batchNumberInput = document.getElementById('inventory-batch-number');
+    const defaultRentedSelect = document.getElementById('inventory-default-rented');
+    const defaultViewedSelect = document.getElementById('inventory-default-viewed');
+    const defaultsStatusEl = document.getElementById('inventory-defaults-status');
+    const scanFormEl = document.getElementById('inventory-scan-form');
+    const defaultsUrl = "{% url 'inventory_update_defaults' %}";
+    {% trans "Saving..." as saving_label %}
+    {% trans "Saved" as saved_label %}
+    {% trans "Could not save default values." as save_error_label %}
+    const savingLabel = "{{ saving_label|escapejs }}";
+    const savedLabel = "{{ saved_label|escapejs }}";
+    const saveErrorLabel = "{{ save_error_label|escapejs }}";
+
+    let saveRequestId = 0;
+    let statusHideTimer = null;
+    let batchDebounceTimer = null;
+
+    function setDefaultsStatus(text, cssClass, autoHide) {
+        if (!defaultsStatusEl) {
+            return;
+        }
+        clearTimeout(statusHideTimer);
+        defaultsStatusEl.textContent = text;
+        defaultsStatusEl.className = `small mt-2 ${cssClass}`;
+        if (autoHide) {
+            statusHideTimer = setTimeout(function () {
+                defaultsStatusEl.classList.add('d-none');
+            }, 2500);
+        }
+    }
+
+    async function saveInventoryDefaults() {
+        const csrfInput = scanFormEl
+            ? scanFormEl.querySelector('input[name="csrfmiddlewaretoken"]')
+            : null;
+        if (!csrfInput) {
+            return;
+        }
+
+        const requestId = ++saveRequestId;
+        const formData = new FormData();
+        if (batchNumberInput) {
+            formData.append('batch_number', batchNumberInput.value);
+        }
+        if (defaultRentedSelect) {
+            formData.append('default_rented', defaultRentedSelect.value);
+        }
+        if (defaultViewedSelect) {
+            formData.append('default_viewed', defaultViewedSelect.value);
+        }
+        if (defaultCabinetSelect) {
+            formData.append('default_cabinet', defaultCabinetSelect.value);
+        }
+        if (defaultShelfSelect) {
+            formData.append('default_shelf', defaultShelfSelect.value);
+        }
+
+        setDefaultsStatus(savingLabel, 'text-muted', false);
+
+        try {
+            const response = await fetch(defaultsUrl, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': csrfInput.value,
+                    'X-Requested-With': 'XMLHttpRequest',
+                },
+                body: formData,
+                keepalive: true,
+            });
+
+            if (requestId !== saveRequestId) {
+                return;
+            }
+
+            const data = await response.json().catch(function () {
+                return {};
+            });
+
+            if (response.ok && data.ok) {
+                setDefaultsStatus(savedLabel, 'text-success', true);
+            } else {
+                setDefaultsStatus(data.error || saveErrorLabel, 'text-danger', false);
+            }
+        } catch (error) {
+            if (requestId !== saveRequestId) {
+                return;
+            }
+            setDefaultsStatus(saveErrorLabel, 'text-danger', false);
+        }
+    }
 
     if (defaultCabinetSelect && defaultShelfSelect) {
         populateShelfSelect(defaultCabinetSelect, defaultShelfSelect, {
@@ -768,6 +864,28 @@ document.addEventListener('DOMContentLoaded', function () {
                 preserveSelection: false,
                 emptyLabel: dontChangeLabel,
             });
+            saveInventoryDefaults();
+        });
+
+        defaultShelfSelect.addEventListener('change', saveInventoryDefaults);
+    }
+
+    if (defaultRentedSelect) {
+        defaultRentedSelect.addEventListener('change', saveInventoryDefaults);
+    }
+
+    if (defaultViewedSelect) {
+        defaultViewedSelect.addEventListener('change', saveInventoryDefaults);
+    }
+
+    if (batchNumberInput) {
+        batchNumberInput.addEventListener('input', function () {
+            clearTimeout(batchDebounceTimer);
+            batchDebounceTimer = setTimeout(saveInventoryDefaults, 400);
+        });
+        batchNumberInput.addEventListener('change', function () {
+            clearTimeout(batchDebounceTimer);
+            saveInventoryDefaults();
         });
     }
 

@@ -347,3 +347,57 @@ class InventoryShelfTests(TestCase):
         with self.assertRaises(ValidationError) as ctx:
             entry_mismatch.full_clean()
         self.assertIn("shelf", ctx.exception.message_dict)
+
+    def test_inventory_update_defaults_endpoint_persists_across_row_save(self):
+        # GET is not allowed
+        resp_get = self.client.get(reverse("inventory_update_defaults"))
+        self.assertEqual(resp_get.status_code, 405)
+
+        # Save defaults via AJAX endpoint
+        resp = self.client.post(
+            reverse("inventory_update_defaults"),
+            {
+                "batch_number": "7",
+                "default_rented": "false",
+                "default_viewed": "true",
+                "default_cabinet": self.cabinet_a.id,
+                "default_shelf": self.shelf_a2.id,
+            },
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json(), {"ok": True})
+
+        session = InventorySession.objects.get(user=self.user)
+        self.assertEqual(session.current_batch_number, 7)
+        self.assertFalse(session.default_rented)
+        self.assertTrue(session.default_viewed)
+        self.assertEqual(session.default_cabinet_id, self.cabinet_a.id)
+        self.assertEqual(session.default_shelf_id, self.shelf_a2.id)
+
+        # Saving a movie row afterwards does not reset the saved defaults
+        self.client.post(
+            reverse("inventory_update", args=[self.entry_1.id]),
+            {
+                "cabinet_id": self.cabinet_b.id,
+                "shelf_id": self.shelf_b1.id,
+                "price": "9.99",
+                "date_added": "2026-01-15",
+            },
+        )
+        session.refresh_from_db()
+        self.assertEqual(session.current_batch_number, 7)
+        self.assertEqual(session.default_cabinet_id, self.cabinet_a.id)
+        self.assertEqual(session.default_shelf_id, self.shelf_a2.id)
+
+        # Invalid cabinet/shelf combination returns 400 and preserves previous defaults
+        resp_bad = self.client.post(
+            reverse("inventory_update_defaults"),
+            {
+                "default_cabinet": self.cabinet_a.id,
+                "default_shelf": self.shelf_b1.id,
+            },
+        )
+        self.assertEqual(resp_bad.status_code, 400)
+        self.assertFalse(resp_bad.json()["ok"])
+        session.refresh_from_db()
+        self.assertEqual(session.default_shelf_id, self.shelf_a2.id)

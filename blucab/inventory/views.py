@@ -1,11 +1,13 @@
 from django.db import transaction
 from django.db.models import Count, F
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.http import require_POST
 
 from main.models import (
     UserSettings,
@@ -562,6 +564,20 @@ def inventory_check(request):
             ),
         },
     )
+
+
+@login_required
+@require_POST
+def inventory_update_defaults(request):
+    session, _ = InventorySession.objects.select_related(
+        "default_cabinet", "default_shelf"
+    ).get_or_create(user=request.user)
+
+    error = _save_inventory_session_defaults(request, session, request.user)
+    if error:
+        return JsonResponse({"ok": False, "error": str(error)}, status=400)
+
+    return JsonResponse({"ok": True})
 
 
 @login_required
