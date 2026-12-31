@@ -11,7 +11,7 @@ from .models import (
     MovieErrorReport,
     MovieViewLog,
 )
-from cabinet.models import UserCabinet
+from cabinet.models import UserCabinet, CabinetShelf
 
 SAFE_EAN_PATTERN = re.compile(r"^[A-Za-z0-9]{1,14}$")
 
@@ -206,6 +206,7 @@ class UpdateMovieUserList(forms.ModelForm):
             "url_custom",
             "url_name",
             "cabinet",
+            "shelf",
         ]
         exclude = [
             "user",
@@ -226,7 +227,14 @@ class UpdateMovieUserList(forms.ModelForm):
         super().__init__(*args, **kwargs)
 
         if user:
-            self.fields["cabinet"].queryset = UserCabinet.objects.filter(user=user)
+            self.fields["cabinet"].queryset = UserCabinet.objects.filter(
+                user=user
+            ).order_by("name")
+            self.fields["shelf"].queryset = (
+                CabinetShelf.objects.filter(cabinet__user=user)
+                .select_related("cabinet")
+                .order_by("name")
+            )
 
     def clean_inventory_code(self):
         inventory_code = self.cleaned_data["inventory_code"]
@@ -260,6 +268,21 @@ class UpdateMovieUserList(forms.ModelForm):
             )
 
         return url_custom
+
+    def clean(self):
+        cleaned_data = super().clean()
+        cabinet = cleaned_data.get("cabinet")
+        shelf = cleaned_data.get("shelf")
+
+        if shelf and not cabinet:
+            cleaned_data["cabinet"] = shelf.cabinet
+        elif shelf and cabinet and shelf.cabinet_id != cabinet.id:
+            self.add_error(
+                "shelf",
+                _("The selected shelf does not belong to the selected cabinet."),
+            )
+
+        return cleaned_data
 
 
 class AddMovieForm(forms.Form):

@@ -1,0 +1,150 @@
+{% extends 'main/base.html' %}
+{% load i18n %}
+
+{% block title %}
+{% trans "blucab - Manage Cabinets & Shelves" %}
+{% endblock %}
+
+{% block content %}
+<h1>{% trans "Manage Cabinets & Shelves" %}</h1>
+
+{% if user.is_authenticated %}
+<div class="mb-3">
+    {% blocktrans with username=user.get_username trimmed %}
+    Manage your cabinets and shelves, {{ username }}!
+    {% endblocktrans %}
+</div>
+
+{% url 'settings' as settings_url %}
+<div class="mb-3">
+    {% if next_url and next_url != settings_url %}
+    <a href="{{ next_url }}" class="btn btn-light" role="button">{% trans "Back" %}</a>
+    {% else %}
+    <a href="{{ settings_url }}" class="btn btn-light" role="button">{% trans "Back to Settings" %}</a>
+    {% endif %}
+</div>
+
+<div class="mb-4">
+    <a href="{% url 'cabinet_add' %}?next={{ return_to_manage|urlencode }}" class="btn btn-outline-success"
+        role="button">
+        <i class="bi bi-plus-lg"></i> {% trans "Add Cabinet" %}
+    </a>
+</div>
+
+{% if cabinets %}
+<div class="row g-3">
+    {% for cabinet in cabinets %}
+    <div class="col-12 col-lg-6">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center gap-2">
+                <strong>{{ cabinet.name }}</strong>
+                <div class="d-flex gap-1">
+                    <a href="{% url 'cabinet_rename' %}?cabinet={{ cabinet.id }}&next={{ return_to_manage|urlencode }}"
+                        class="btn btn-sm btn-outline-secondary" title="{% trans 'Rename Cabinet' %}">
+                        <i class="bi bi-pencil"></i>
+                    </a>
+                    <a href="{% url 'cabinet_delete' %}?cabinet={{ cabinet.id }}&next={{ return_to_manage|urlencode }}"
+                        class="btn btn-sm btn-outline-danger" title="{% trans 'Delete Cabinet' %}">
+                        <i class="bi bi-trash"></i>
+                    </a>
+                </div>
+            </div>
+            <div class="card-body d-flex flex-column">
+                {% if cabinet.sorted_shelves %}
+                <ul class="list-group list-group-flush mb-3 border rounded">
+                    {% for shelf in cabinet.sorted_shelves %}
+                    <li class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <span>{{ shelf.name }}</span>
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                    data-bs-toggle="collapse" data-bs-target="#renameShelf{{ shelf.id }}"
+                                    aria-expanded="false" aria-controls="renameShelf{{ shelf.id }}"
+                                    title="{% trans 'Rename Shelf' %}">
+                                    <i class="bi bi-pencil"></i>
+                                </button>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2"
+                                    data-bs-toggle="collapse" data-bs-target="#deleteShelf{{ shelf.id }}"
+                                    aria-expanded="false" aria-controls="deleteShelf{{ shelf.id }}"
+                                    title="{% trans 'Delete Shelf' %}">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="collapse mt-2" id="renameShelf{{ shelf.id }}">
+                            <form method="post" action="{% url 'shelf_rename' shelf.id %}" class="d-flex gap-2">
+                                {% csrf_token %}
+                                {% if next_url %}
+                                <input type="hidden" name="next" value="{{ next_url }}">
+                                {% endif %}
+                                <input type="text" name="name" value="{{ shelf.name }}" maxlength="100"
+                                    class="form-control form-control-sm" placeholder="{% trans 'New shelf name' %}"
+                                    required>
+                                <button type="submit" class="btn btn-sm btn-success text-nowrap">{% trans "Save"
+                                    %}</button>
+                                <button type="button" class="btn btn-sm btn-secondary" data-bs-toggle="collapse"
+                                    data-bs-target="#renameShelf{{ shelf.id }}">
+                                    {% trans "Cancel" %}
+                                </button>
+                            </form>
+                        </div>
+
+                        <div class="collapse mt-2" id="deleteShelf{{ shelf.id }}">
+                            <div class="p-2 bg-light border rounded small">
+                                <p class="mb-2 text-danger fw-bold">
+                                    {% trans "Delete this shelf? Movies remain assigned to the cabinet." %}
+                                </p>
+                                <div class="d-flex gap-2">
+                                    <form method="post" action="{% url 'shelf_delete' shelf.id %}" class="m-0">
+                                        {% csrf_token %}
+                                        {% if next_url %}
+                                        <input type="hidden" name="next" value="{{ next_url }}">
+                                        {% endif %}
+                                        <button type="submit" class="btn btn-sm btn-danger">{% trans "Yes, delete"
+                                            %}</button>
+                                    </form>
+                                    <button type="button" class="btn btn-sm btn-secondary" data-bs-toggle="collapse"
+                                        data-bs-target="#deleteShelf{{ shelf.id }}">
+                                        {% trans "Cancel" %}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted small mb-3">{% trans "No shelves yet." %}</p>
+                {% endif %}
+
+                <form method="post" action="{% url 'shelf_add' cabinet.id %}" class="mt-auto">
+                    {% csrf_token %}
+                    {% if next_url %}
+                    <input type="hidden" name="next" value="{{ next_url }}">
+                    {% endif %}
+                    <div class="input-group input-group-sm">
+                        <input type="text" name="name" maxlength="100" class="form-control"
+                            placeholder="{% trans 'New shelf name (e.g. Shelf 1)' %}"
+                            aria-label="{% trans 'Shelf Name' %}" required>
+                        <button type="submit" class="btn btn-outline-success">
+                            <i class="bi bi-plus-lg"></i> {% trans "Add Shelf" %}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="alert alert-info" style="max-width: 28rem;">
+    {% trans "You have not created any cabinets yet." %}
+</div>
+{% endif %}
+{% else %}
+<div>{% trans "Welcome!" %}</div>
+<a class="nav-link" href="{% url 'login' %}">{% trans "Login" %}</a>
+{% endif %}
+
+{% endblock %}

@@ -104,7 +104,7 @@
 
             {% if is_user_view %}
                 <div>
-                    <select class="form-select form-select-sm bg-dark text-light border-secondary" name="cabinet" onchange="this.form.submit()" style="width: auto;">
+                    <select class="form-select form-select-sm bg-dark text-light border-secondary" name="cabinet" onchange="if (this.form.shelf) { this.form.shelf.value = ''; } this.form.submit()" style="width: auto;">
                         <option value="">{% trans "All Cabinets" %}</option>
                         {% for cabinet in cabinets %}
                             <option value="{{ cabinet.id }}" {% if selected_cabinet == cabinet.id|stringformat:"i" %}selected{% endif %}>
@@ -113,6 +113,20 @@
                         {% endfor %}
                     </select>
                 </div>
+
+                {% if shelves %}
+                    <div>
+                        <select class="form-select form-select-sm bg-dark text-light border-secondary" name="shelf" onchange="this.form.submit()" style="width: auto;">
+                            <option value="">{% trans "All Shelves" %}</option>
+                            <option value="none" {% if selected_shelf == 'none' %}selected{% endif %}>{% trans "No Shelf" %}</option>
+                            {% for shelf in shelves %}
+                                <option value="{{ shelf.id }}" {% if selected_shelf == shelf.id|stringformat:"i" %}selected{% endif %}>
+                                    {{ shelf.name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
 
                 <div class="dropdown">
                     <button class="btn bg-dark text-light border-secondary btn-sm dropdown-toggle" type="button" id="moreFiltersDropdown" data-bs-toggle="dropdown" aria-expanded="false">

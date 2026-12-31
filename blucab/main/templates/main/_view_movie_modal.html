@@ -102,9 +102,15 @@
                                     <br>
                                 {% endif %}
                                 {% if mu.cabinet %}
-                                    {% blocktrans with cabinet=mu.cabinet trimmed %}
-                                        Cabinet: {{cabinet}}
-                                    {% endblocktrans %}
+                                    {% if mu.shelf %}
+                                        {% blocktrans with cabinet=mu.cabinet shelf=mu.shelf trimmed %}
+                                            Cabinet: {{cabinet}} ({{shelf}})
+                                        {% endblocktrans %}
+                                    {% else %}
+                                        {% blocktrans with cabinet=mu.cabinet trimmed %}
+                                            Cabinet: {{cabinet}}
+                                        {% endblocktrans %}
+                                    {% endif %}
                                     <br>
                                 {% endif %}
                                 {% if mu.viewed %}

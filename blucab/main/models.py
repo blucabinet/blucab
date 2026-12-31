@@ -5,7 +5,7 @@ from django.dispatch import receiver
 from django.db.models.signals import post_save
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from cabinet.models import UserCabinet
+from cabinet.models import UserCabinet, CabinetShelf
 
 
 class Format(models.Model):
@@ -232,6 +232,13 @@ class MovieUserList(models.Model):
         blank=True,
         null=True,
         verbose_name=_("Cabinet"),
+    )
+    shelf = models.ForeignKey(
+        CabinetShelf,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        verbose_name=_("Shelf"),
     )
 
     class Meta:

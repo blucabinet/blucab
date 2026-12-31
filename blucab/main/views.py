@@ -19,7 +19,8 @@ from .models import (
     Movie,
     MovieViewLog,
 )
-from cabinet.models import UserCabinet
+from cabinet.models import UserCabinet, CabinetShelf
+from cabinet.utils import natural_name_key
 from .forms import AddMovieForm, MovieErrorReportForm, MovieViewLogForm
 from .utils import get_safe_next_url
 from contenthandler.tasks import task_add_new_movie
@@ -201,6 +202,7 @@ def cab_uname(request, uname):
         "movie",
         "movie__format",
         "cabinet",
+        "shelf",
     ).prefetch_related(
         "movie__actors",
         "movie__directors",
@@ -246,7 +248,10 @@ def view(request):
         .values_list("cabinet_id", flat=True)
         .distinct()
     )
-    cabinets = UserCabinet.objects.filter(id__in=active_cabinet_ids)
+    cabinets = sorted(
+        UserCabinet.objects.filter(id__in=active_cabinet_ids),
+        key=natural_name_key,
+    )
 
     # Apply filters
     filter_dvd = request.GET.get("filter_dvd") == "1"
@@ -258,6 +263,7 @@ def view(request):
     filter_is_series = request.GET.get("filter_is_series", "")
     filter_is_3d = request.GET.get("filter_is_3d", "")
     selected_cabinet = request.GET.get("cabinet", "")
+    selected_shelf = request.GET.get("shelf", "")
     search_query = request.GET.get("search", "")
 
     if filter_dvd or filter_bd:
@@ -294,16 +300,38 @@ def view(request):
     elif filter_is_3d == "0":
         movieuserlist = movieuserlist.filter(movie__is_bluray_3d=False)
 
+    shelves = []
     if selected_cabinet:
         if selected_cabinet == "none":
             movieuserlist = movieuserlist.filter(cabinet__isnull=True)
+            selected_shelf = ""
         else:
             cabinet_id = _parse_positive_int(selected_cabinet)
             if cabinet_id is not None:
                 movieuserlist = movieuserlist.filter(cabinet_id=cabinet_id)
                 selected_cabinet = str(cabinet_id)
+                shelves = sorted(
+                    CabinetShelf.objects.filter(
+                        cabinet_id=cabinet_id,
+                        cabinet__user=user,
+                    ),
+                    key=natural_name_key,
+                )
+                if selected_shelf == "none":
+                    movieuserlist = movieuserlist.filter(shelf__isnull=True)
+                elif selected_shelf:
+                    shelf_id = _parse_positive_int(selected_shelf)
+                    valid_shelf_ids = {shelf.id for shelf in shelves}
+                    if shelf_id is not None and shelf_id in valid_shelf_ids:
+                        movieuserlist = movieuserlist.filter(shelf_id=shelf_id)
+                        selected_shelf = str(shelf_id)
+                    else:
+                        selected_shelf = ""
             else:
                 selected_cabinet = ""
+                selected_shelf = ""
+    else:
+        selected_shelf = ""
 
     if search_query:
         movieuserlist = movieuserlist.filter(
@@ -370,6 +398,7 @@ def view(request):
         "movie",
         "movie__format",
         "cabinet",
+        "shelf",
     ).prefetch_related(
         "movie__actors",
         "movie__directors",
@@ -402,6 +431,8 @@ def view(request):
             "filter_is_3d": filter_is_3d,
             "cabinets": cabinets,
             "selected_cabinet": selected_cabinet,
+            "shelves": shelves,
+            "selected_shelf": selected_shelf,
         },
     )
 
@@ -411,7 +442,17 @@ def view_list(request):
     user = request.user
 
     movieuserlist = MovieUserList.objects.filter(user=user)
-    cabinets = UserCabinet.objects.filter(user=user)
+    cabinets_qs = UserCabinet.objects.filter(user=user)
+    cabinets = sorted(cabinets_qs, key=natural_name_key)
+    user_shelves = sorted(
+        CabinetShelf.objects.filter(cabinet__user=user),
+        key=natural_name_key,
+    )
+    shelves_by_cabinet = {}
+    for shelf in user_shelves:
+        shelves_by_cabinet.setdefault(str(shelf.cabinet_id), []).append(
+            {"id": str(shelf.id), "name": shelf.name}
+        )
 
     if request.method == "POST":
         action = request.POST.get("action")
@@ -436,8 +477,27 @@ def view_list(request):
 
             elif action == "set_cabinet":
                 cabinet_id = _parse_positive_int(request.POST.get("cabinet_id"))
-                if cabinet_id is not None and cabinets.filter(id=cabinet_id).exists():
-                    selected_movies.update(cabinet_id=cabinet_id)
+                if cabinet_id is not None and cabinets_qs.filter(id=cabinet_id).exists():
+                    raw_shelf_id = (request.POST.get("shelf_id") or "").strip()
+                    if raw_shelf_id:
+                        shelf_id = _parse_positive_int(raw_shelf_id)
+                        if (
+                            shelf_id is not None
+                            and CabinetShelf.objects.filter(
+                                id=shelf_id,
+                                cabinet_id=cabinet_id,
+                                cabinet__user=user,
+                            ).exists()
+                        ):
+                            selected_movies.update(
+                                cabinet_id=cabinet_id,
+                                shelf_id=shelf_id,
+                            )
+                        else:
+                            messages.error(request, "Invalid shelf selection.")
+                            return redirect("view_list")
+                    else:
+                        selected_movies.update(cabinet_id=cabinet_id, shelf=None)
                 else:
                     messages.error(request, "Invalid cabinet selection.")
                     return redirect("view_list")
@@ -455,7 +515,10 @@ def view_list(request):
                 selected_movies.update(viewed=False)
 
             elif action == "unset_cabinet":
-                selected_movies.update(cabinet=None)
+                selected_movies.update(cabinet=None, shelf=None)
+
+            elif action == "unset_shelf":
+                selected_movies.update(shelf=None)
 
             elif action == "delete":
                 deleted_count, _ = selected_movies.delete()
@@ -473,7 +536,9 @@ def view_list(request):
 
     movieuserlist = movieuserlist.order_by("movie__title_clean")
 
-    movieuserlist = movieuserlist.select_related("movie", "cabinet", "movie__format")
+    movieuserlist = movieuserlist.select_related(
+        "movie", "cabinet", "shelf", "movie__format"
+    )
 
     return render(
         request,
@@ -481,6 +546,7 @@ def view_list(request):
         {
             "movieuserlist": movieuserlist,
             "cabinets": cabinets,
+            "shelves_by_cabinet": shelves_by_cabinet,
         },
     )
 

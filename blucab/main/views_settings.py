@@ -2,6 +2,8 @@ from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.utils.translation import gettext as _
 from .models import UserSettings, MovieUserList, Movie
+from cabinet.models import CabinetShelf
+from cabinet.utils import natural_name_key
 from .forms import (
     UpdateUserSettings,
     UpdateMovieUserList,
@@ -108,8 +110,23 @@ def user_movie_settings(request, movie_id):
 
     next_url = get_safe_next_url(request, request.GET.get("next"), default="")
 
+    user_shelves = sorted(
+        CabinetShelf.objects.filter(cabinet__user=user),
+        key=natural_name_key,
+    )
+    shelves_by_cabinet = {}
+    for shelf in user_shelves:
+        shelves_by_cabinet.setdefault(str(shelf.cabinet_id), []).append(
+            {"id": str(shelf.id), "name": shelf.name}
+        )
+
     return render(
         request,
         "main/settings_user_movie.html",
-        {"form": form, "movie": user_movie_model.movie, "next_url": next_url},
+        {
+            "form": form,
+            "movie": user_movie_model.movie,
+            "next_url": next_url,
+            "shelves_by_cabinet": shelves_by_cabinet,
+        },
     )

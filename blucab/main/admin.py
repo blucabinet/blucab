@@ -66,7 +66,7 @@ class MovieAdmin(admin.ModelAdmin):
 @admin.register(MovieUserList)
 class MovieUserListAdmin(admin.ModelAdmin):
     search_fields = ["user__username", "movie__title_clean", "movie__ean"]
-    autocomplete_fields = ["user", "movie", "cabinet"]
+    autocomplete_fields = ["user", "movie", "cabinet", "shelf"]
 
 
 @admin.register(UserSettings)

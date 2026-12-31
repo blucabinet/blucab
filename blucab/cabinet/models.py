@@ -24,3 +24,31 @@ class UserCabinet(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class CabinetShelf(models.Model):
+    cabinet = models.ForeignKey(
+        UserCabinet,
+        on_delete=models.CASCADE,
+        related_name="shelves",
+        verbose_name=_("Cabinet"),
+    )
+    name = models.CharField(
+        max_length=100,
+        blank=False,
+        verbose_name=_("Shelf Name"),
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cabinet", "name"],
+                name="unique_cabinet_shelf_name",
+            )
+        ]
+        ordering = ["name"]
+        verbose_name = _("Shelf")
+        verbose_name_plural = _("Shelves")
+
+    def __str__(self):
+        return self.name
