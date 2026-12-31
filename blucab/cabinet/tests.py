@@ -204,6 +204,19 @@ class CabinetShelfTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Cabinet: Living Room (Shelf 2)")
 
+        resp_cabinet_only = self.client.get(
+            reverse("view"),
+            {"cabinet": self.cabinet_a.id},
+        )
+        self.assertEqual(resp_cabinet_only.status_code, 200)
+        gallery_html = resp_cabinet_only.content.decode().split('id="gallery"', 1)[1].split('id="paginationInfo"', 1)[0]
+        self.assertIn('Living Room <span class="d-inline-block">(Shelf 2)</span>', gallery_html)
+
+        resp_unfiltered = self.client.get(reverse("view"))
+        self.assertEqual(resp_unfiltered.status_code, 200)
+        unfiltered_gallery_html = resp_unfiltered.content.decode().split('id="gallery"', 1)[1].split('id="paginationInfo"', 1)[0]
+        self.assertNotIn("Living Room", unfiltered_gallery_html)
+
         resp_other = self.client.get(
             reverse("view"),
             {"cabinet": self.cabinet_a.id, "shelf": shelf_1.id},

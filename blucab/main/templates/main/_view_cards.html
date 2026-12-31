@@ -96,6 +96,12 @@
                         <br>
                     {% endif %}
 
+                    {% if is_user_view and selected_cabinet and mu.cabinet %}
+                        <div class="text-break">
+                            {{ mu.cabinet }}{% if mu.shelf %} <span class="d-inline-block">({{ mu.shelf }})</span>{% endif %}
+                        </div>
+                    {% endif %}
+
                     {% if is_user_view and usersettings.show_view_button_details %}
                         <button
                             type="button"
