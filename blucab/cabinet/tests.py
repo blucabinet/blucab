@@ -289,3 +289,32 @@ class CabinetShelfTests(TestCase):
         self.movie_entry.refresh_from_db()
         self.assertIsNone(self.movie_entry.cabinet_id)
         self.assertIsNone(self.movie_entry.shelf_id)
+
+        # Assign shelf directly sets both shelf and its parent cabinet
+        self.client.post(
+            reverse("view_list"),
+            {
+                "action": "set_shelf",
+                "shelf_id": shelf_b.id,
+                "selected_movies": [self.movie_entry.id],
+            },
+        )
+        self.movie_entry.refresh_from_db()
+        self.assertEqual(self.movie_entry.cabinet_id, self.cabinet_b.id)
+        self.assertEqual(self.movie_entry.shelf_id, shelf_b.id)
+
+        # Other user's shelf is rejected
+        other_shelf = CabinetShelf.objects.create(
+            cabinet=self.other_cabinet, name="Other Shelf"
+        )
+        self.client.post(
+            reverse("view_list"),
+            {
+                "action": "set_shelf",
+                "shelf_id": other_shelf.id,
+                "selected_movies": [self.movie_entry.id],
+            },
+        )
+        self.movie_entry.refresh_from_db()
+        self.assertEqual(self.movie_entry.cabinet_id, self.cabinet_b.id)
+        self.assertEqual(self.movie_entry.shelf_id, shelf_b.id)

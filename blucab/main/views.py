@@ -502,6 +502,24 @@ def view_list(request):
                     messages.error(request, "Invalid cabinet selection.")
                     return redirect("view_list")
 
+            elif action == "set_shelf":
+                shelf_id = _parse_positive_int(request.POST.get("shelf_id"))
+                shelf = (
+                    CabinetShelf.objects.select_related("cabinet")
+                    .filter(id=shelf_id, cabinet__user=user)
+                    .first()
+                    if shelf_id is not None
+                    else None
+                )
+                if shelf is not None:
+                    selected_movies.update(
+                        cabinet_id=shelf.cabinet_id,
+                        shelf_id=shelf.id,
+                    )
+                else:
+                    messages.error(request, "Invalid shelf selection.")
+                    return redirect("view_list")
+
             elif action == "unset_activated":
                 selected_movies.update(activated=False)
 

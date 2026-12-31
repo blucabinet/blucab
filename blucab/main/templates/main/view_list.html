@@ -37,6 +37,7 @@
                             <option value="set_archived">{% trans "Mark as 'Archived'" %}</option>
                             <option value="set_viewed">{% trans "Mark as 'Viewed'" %}</option>
                             <option value="set_cabinet">{% trans "Assign cabinet" %}</option>
+                            <option value="set_shelf">{% trans "Assign shelf" %}</option>
                         </optgroup>
                         
                         <optgroup label="{% trans 'Remove state' %}">
@@ -349,11 +350,54 @@
             document.getElementById('list-shelves-by-cabinet-data').textContent || '{}'
         );
         const noShelfLabel = shelfSelect.options[0].textContent;
+        const selectShelfLabel = "-- {% trans 'Select shelf' as select_shelf_label %}{{ select_shelf_label|escapejs }} --";
+        const noShelvesAvailableLabel = "{% trans '- No shelves available -' as no_shelves_available_label %}{{ no_shelves_available_label|escapejs }}";
 
         function updateBulkShelfOptions() {
-            const shelves = listShelvesByCabinet[cabinetSelect.value] || [];
             shelfSelect.innerHTML = '';
 
+            if (actionSelect.value === 'set_shelf') {
+                let totalShelves = 0;
+                const emptyOption = document.createElement('option');
+                emptyOption.value = '';
+                shelfSelect.appendChild(emptyOption);
+
+                Array.from(cabinetSelect.options).forEach(function(cabinetOption) {
+                    if (!cabinetOption.value) {
+                        return;
+                    }
+                    const shelves = listShelvesByCabinet[cabinetOption.value] || [];
+                    if (shelves.length === 0) {
+                        return;
+                    }
+
+                    const group = document.createElement('optgroup');
+                    group.label = cabinetOption.textContent.trim();
+
+                    shelves.forEach(function(shelf) {
+                        const option = document.createElement('option');
+                        option.value = shelf.id;
+                        option.textContent = shelf.name;
+                        group.appendChild(option);
+                        totalShelves += 1;
+                    });
+
+                    shelfSelect.appendChild(group);
+                });
+
+                emptyOption.textContent = totalShelves > 0
+                    ? selectShelfLabel
+                    : noShelvesAvailableLabel;
+                shelfSelect.disabled = totalShelves === 0;
+                shelfSelect.setAttribute('required', 'required');
+                shelfContainer.style.display = 'block';
+                return;
+            }
+
+            shelfSelect.disabled = false;
+            shelfSelect.removeAttribute('required');
+
+            const shelves = listShelvesByCabinet[cabinetSelect.value] || [];
             const emptyOption = document.createElement('option');
             emptyOption.value = '';
             emptyOption.textContent = noShelfLabel;
@@ -379,11 +423,18 @@
                 cabinetContainer.style.display = 'block';
                 cabinetSelect.setAttribute('required', 'required');
                 updateBulkShelfOptions();
+            } else if (this.value === 'set_shelf') {
+                cabinetContainer.style.display = 'none';
+                cabinetSelect.removeAttribute('required');
+                cabinetSelect.value = '';
+                updateBulkShelfOptions();
             } else {
                 cabinetContainer.style.display = 'none';
                 cabinetSelect.removeAttribute('required');
                 cabinetSelect.value = '';
                 shelfContainer.style.display = 'none';
+                shelfSelect.removeAttribute('required');
+                shelfSelect.disabled = false;
                 shelfSelect.value = '';
             }
         });
@@ -406,6 +457,9 @@
                 const deleteModal = new bootstrap.Modal(document.getElementById('deleteModal'));
                 deleteModal.show();
             } else if (action !== '') {
+                if (!form.reportValidity()) {
+                    return;
+                }
                 form.submit();
             }
         });
