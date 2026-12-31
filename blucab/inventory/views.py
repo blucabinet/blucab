@@ -12,7 +12,8 @@ from main.models import (
     MovieUserList,
     Movie,
 )
-from cabinet.models import UserCabinet
+from cabinet.models import UserCabinet, CabinetShelf
+from cabinet.utils import natural_name_key
 from inventory.models import InventorySession, InventoryScan
 from contenthandler.tasks import task_add_new_movie
 
@@ -89,6 +90,40 @@ def _save_inventory_session_defaults(request, session, user):
 
         session.default_cabinet = cabinet
         update_fields.append("default_cabinet")
+    else:
+        cabinet = session.default_cabinet
+
+    if "default_shelf" in request.POST:
+        raw_shelf_id = request.POST.get("default_shelf", "").strip()
+
+        if raw_shelf_id:
+            shelf_id = _parse_positive_int(raw_shelf_id)
+            if shelf_id is None:
+                return _("Select a valid shelf.")
+            try:
+                shelf = CabinetShelf.objects.select_related("cabinet").get(
+                    pk=shelf_id,
+                    cabinet__user=user,
+                )
+            except CabinetShelf.DoesNotExist:
+                return _("Select a valid shelf.")
+
+            if cabinet is None:
+                cabinet = shelf.cabinet
+                session.default_cabinet = cabinet
+                if "default_cabinet" not in update_fields:
+                    update_fields.append("default_cabinet")
+            elif shelf.cabinet_id != cabinet.id:
+                return _("Select a valid shelf.")
+        else:
+            shelf = None
+
+        session.default_shelf = shelf
+        update_fields.append("default_shelf")
+    elif "default_cabinet" in request.POST and session.default_shelf_id is not None:
+        if cabinet is None or session.default_shelf.cabinet_id != cabinet.id:
+            session.default_shelf = None
+            update_fields.append("default_shelf")
 
     if update_fields:
         session.save(update_fields=update_fields)
@@ -107,14 +142,38 @@ def _inventory_movie_default_values(session):
 
     if session.default_cabinet_id is not None:
         values["cabinet"] = session.default_cabinet
+        if (
+            session.default_shelf_id is not None
+            and session.default_shelf.cabinet_id == session.default_cabinet_id
+        ):
+            values["shelf"] = session.default_shelf
+    elif session.default_shelf_id is not None:
+        values["cabinet"] = session.default_shelf.cabinet
+        values["shelf"] = session.default_shelf
 
     return values
+
+
+def _apply_inventory_defaults(queryset, session):
+    default_values = _inventory_movie_default_values(session)
+    if not default_values:
+        return
+
+    if "cabinet" in default_values and "shelf" not in default_values:
+        queryset.exclude(
+            shelf__cabinet_id=default_values["cabinet"].pk
+        ).update(shelf=None)
+
+    queryset.update(**default_values)
 
 
 @login_required
 def inventory_check(request):
     user = request.user
-    session, created_session = InventorySession.objects.get_or_create(user=user)
+    session, created_session = (
+        InventorySession.objects.select_related("default_cabinet", "default_shelf")
+        .get_or_create(user=user)
+    )
     error = _save_inventory_session_defaults(request, session, user)
 
     if error:
@@ -158,13 +217,13 @@ def inventory_check(request):
             )
 
             if created:
-                default_values = _inventory_movie_default_values(session)
-
-                if default_values:
+                _apply_inventory_defaults(
                     MovieUserList.objects.filter(
                         user=user,
                         movie__ean=entry.movie.ean,
-                    ).update(**default_values)
+                    ),
+                    session,
+                )
 
             if created:
                 messages.success(
@@ -261,13 +320,13 @@ def inventory_check(request):
                 )
 
                 if created:
-                    default_values = _inventory_movie_default_values(session)
-
-                    if default_values:
+                    _apply_inventory_defaults(
                         MovieUserList.objects.filter(
                             user=user,
                             movie__ean=ean,
-                        ).update(**default_values)
+                        ),
+                        session,
+                    )
 
                 if not created:
                     update_values = {
@@ -346,7 +405,7 @@ def inventory_check(request):
 
     movie_entries = list(
         MovieUserList.objects.filter(user=user)
-        .select_related("movie", "movie__format", "cabinet")
+        .select_related("movie", "movie__format", "cabinet", "shelf")
         .order_by("movie__title_clean", "pk")
     )
 
@@ -454,12 +513,27 @@ def inventory_check(request):
 
     progress_percent = round(checked_count * 100 / total_count) if total_count else 0
 
+    cabinets = sorted(
+        UserCabinet.objects.filter(user=user),
+        key=natural_name_key,
+    )
+    user_shelves = sorted(
+        CabinetShelf.objects.filter(cabinet__user=user),
+        key=natural_name_key,
+    )
+    shelves_by_cabinet = {}
+    for shelf in user_shelves:
+        shelves_by_cabinet.setdefault(str(shelf.cabinet_id), []).append(
+            {"id": str(shelf.id), "name": shelf.name}
+        )
+
     return render(
         request,
         "inventory/inventory_check.html",
         {
             "inventory_session": session,
-            "cabinets": UserCabinet.objects.filter(user=user).order_by("name"),
+            "cabinets": cabinets,
+            "shelves_by_cabinet": shelves_by_cabinet,
             "movie_entries": movie_entries,
             "unchecked_movies": unchecked_movies,
             "checked_movies": checked_movies,
@@ -517,6 +591,27 @@ def inventory_update(request, entry_id):
     else:
         cabinet = None
 
+    shelf_id = request.POST.get("shelf_id", "").strip()
+
+    if shelf_id:
+        parsed_shelf_id = _parse_positive_int(shelf_id)
+        if parsed_shelf_id is None:
+            messages.error(request, _("Select a valid shelf."))
+            return redirect("inventory_check")
+
+        shelf = get_object_or_404(
+            CabinetShelf.objects.select_related("cabinet"),
+            pk=parsed_shelf_id,
+            cabinet__user=request.user,
+        )
+        if cabinet is None:
+            cabinet = shelf.cabinet
+        elif shelf.cabinet_id != cabinet.id:
+            messages.error(request, _("Select a valid shelf."))
+            return redirect("inventory_check")
+    else:
+        shelf = None
+
     try:
         price = Decimal(request.POST.get("price", "").strip())
 
@@ -544,6 +639,7 @@ def inventory_update(request, entry_id):
     entry.rented = request.POST.get("rented") == "true"
     entry.viewed = request.POST.get("viewed") == "true"
     entry.cabinet = cabinet
+    entry.shelf = shelf
     entry.price = price
     entry.date_added = date_added
 
@@ -552,6 +648,7 @@ def inventory_update(request, entry_id):
             "rented",
             "viewed",
             "cabinet",
+            "shelf",
             "price",
             "date_added",
         ]

@@ -1,3 +1,4 @@
+from django import forms
 from django.contrib import admin
 from .models import (
     Movie,
@@ -12,6 +13,7 @@ from .models import (
     Director,
     ContentRating,
 )
+from cabinet.models import UserCabinet, CabinetShelf
 from contenthandler.models import FailedAddMovie
 from inventory.models import InventorySession, InventoryScan
 from django.utils.translation import gettext as _
@@ -96,9 +98,52 @@ admin.site.site_title = _("blucab site admin")
 admin.site.site_header = _("blucab administration")
 
 
+class InventorySessionAdminForm(forms.ModelForm):
+    class Meta:
+        model = InventorySession
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+
+        user_id = self.instance.user_id if self.instance and self.instance.pk else None
+
+        if user_id is not None:
+            self.fields["default_cabinet"].queryset = UserCabinet.objects.filter(
+                user_id=user_id
+            ).order_by("name")
+            self.fields["default_shelf"].queryset = (
+                CabinetShelf.objects.filter(cabinet__user_id=user_id)
+                .select_related("cabinet")
+                .order_by("cabinet__name", "name")
+            )
+            self.fields["default_shelf"].label_from_instance = (
+                lambda obj: f"{obj.cabinet.name} / {obj.name}"
+            )
+        else:
+            self.fields["default_cabinet"].queryset = (
+                UserCabinet.objects.select_related("user").order_by(
+                    "user__username", "name"
+                )
+            )
+            self.fields["default_cabinet"].label_from_instance = (
+                lambda obj: f"{obj.user.username}: {obj.name}"
+            )
+            self.fields["default_shelf"].queryset = (
+                CabinetShelf.objects.select_related("cabinet", "cabinet__user").order_by(
+                    "cabinet__user__username", "cabinet__name", "name"
+                )
+            )
+            self.fields["default_shelf"].label_from_instance = (
+                lambda obj: f"{obj.cabinet.user.username}: {obj.cabinet.name} / {obj.name}"
+            )
+
+
 @admin.register(InventorySession)
 class InventorySessionAdmin(admin.ModelAdmin):
-    list_display = ("user", "started_at")
+    form = InventorySessionAdminForm
+    list_display = ("user", "started_at", "default_cabinet", "default_shelf")
+    list_select_related = ("user", "default_cabinet", "default_shelf")
     search_fields = ("user__username",)
     autocomplete_fields = ("user",)
 

@@ -184,7 +184,7 @@
                                             </select>
                                         </div>
 
-                                        <div class="col-12 col-md-4">
+                                        <div class="col-6 col-md-3">
                                             <label for="inventory-default-cabinet" class="form-label">
                                                 {% trans "Cabinet" %}
                                             </label>
@@ -204,6 +204,22 @@
                                                         {{ cabinet.name }}
                                                     </option>
                                                 {% endfor %}
+                                            </select>
+                                        </div>
+
+                                        <div class="col-6 col-md-3">
+                                            <label for="inventory-default-shelf" class="form-label">
+                                                {% trans "Shelf" %}
+                                            </label>
+                                            <select
+                                                name="default_shelf"
+                                                id="inventory-default-shelf"
+                                                class="form-select"
+                                                data-selected-shelf-id="{{ inventory_session.default_shelf_id|default:'' }}"
+                                            >
+                                                <option value="">
+                                                    - {% trans "Don't change" %} -
+                                                </option>
                                             </select>
                                         </div>
 
@@ -284,6 +300,7 @@
                             <th class="text-center">{% trans "Rented" %}</th>
                             <th class="text-center">{% trans "Viewed" %}</th>
                             <th>{% trans "Cabinet" %}</th>
+                            <th>{% trans "Shelf" %}</th>
                             <th>{% trans "Price" %}</th>
                             <th>{% trans "Date added" %}</th>
                             <th></th>
@@ -293,7 +310,7 @@
                         {% for mu in unchecked_movies %}
                             {% include "inventory/_inventory_movie_row.html" with mu=mu show_manual_check=True %}
                         {% empty %}
-                            <tr><td colspan="9" class="text-center py-4 text-success">
+                            <tr><td colspan="10" class="text-center py-4 text-success">
                                 <i class="bi bi-check-circle-fill"></i> {% trans "All collection movies have been scanned." %}
                             </td></tr>
                         {% endfor %}
@@ -319,6 +336,7 @@
                             <th class="text-center">{% trans "Rented" %}</th>
                             <th class="text-center">{% trans "Viewed" %}</th>
                             <th>{% trans "Cabinet" %}</th>
+                            <th>{% trans "Shelf" %}</th>
                             <th>{% trans "Price" %}</th>
                             <th>{% trans "Date added" %}</th>
                             <th></th>
@@ -328,7 +346,7 @@
                         {% for mu in checked_movies %}
                             {% include "inventory/_inventory_movie_row.html" with mu=mu show_manual_check=False %}
                         {% empty %}
-                            <tr><td colspan="9" class="text-center py-4 text-muted">{% trans "No scanned movies from your collection yet." %}</td></tr>
+                            <tr><td colspan="10" class="text-center py-4 text-muted">{% trans "No scanned movies from your collection yet." %}</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -672,6 +690,7 @@ document.querySelectorAll('form').forEach(function (form) {
             ['default_viewed', 'inventory-default-viewed'],
             ['default_rented', 'inventory-default-rented'],
             ['default_cabinet', 'inventory-default-cabinet'],
+            ['default_shelf', 'inventory-default-shelf'],
         ];
 
         fields.forEach(function ([name, sourceId]) {
@@ -689,6 +708,89 @@ document.querySelectorAll('form').forEach(function (form) {
             }
 
             hiddenInput.value = source.value;
+        });
+    });
+});
+</script>
+
+{{ shelves_by_cabinet|json_script:"inventory-shelves-by-cabinet-data" }}
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const shelvesDataEl = document.getElementById('inventory-shelves-by-cabinet-data');
+    if (!shelvesDataEl) {
+        return;
+    }
+    const shelvesByCabinet = JSON.parse(shelvesDataEl.textContent || '{}');
+    {% trans "Don't change" as dont_change_label %}
+    {% trans "- No shelves for this cabinet -" as no_shelves_label %}
+    const dontChangeLabel = "- {{ dont_change_label|escapejs }} -";
+    const noShelvesLabel = "{{ no_shelves_label|escapejs }}";
+
+    function populateShelfSelect(cabinetSelect, shelfSelect, options) {
+        const hasCabinet = cabinetSelect.value !== '';
+        const shelves = hasCabinet ? (shelvesByCabinet[cabinetSelect.value] || []) : [];
+        const selectedValue = options.preserveSelection ? (options.initialValue ?? shelfSelect.value) : '';
+
+        shelfSelect.innerHTML = '';
+        const emptyOption = document.createElement('option');
+        emptyOption.value = '';
+        emptyOption.textContent = hasCabinet && shelves.length === 0
+            ? noShelvesLabel
+            : options.emptyLabel;
+        shelfSelect.appendChild(emptyOption);
+
+        shelves.forEach(function (shelf) {
+            const option = document.createElement('option');
+            option.value = shelf.id;
+            option.textContent = shelf.name;
+            if (options.preserveSelection && shelf.id === selectedValue) {
+                option.selected = true;
+            }
+            shelfSelect.appendChild(option);
+        });
+
+        shelfSelect.disabled = shelves.length === 0;
+    }
+
+    const defaultCabinetSelect = document.getElementById('inventory-default-cabinet');
+    const defaultShelfSelect = document.getElementById('inventory-default-shelf');
+
+    if (defaultCabinetSelect && defaultShelfSelect) {
+        populateShelfSelect(defaultCabinetSelect, defaultShelfSelect, {
+            preserveSelection: true,
+            initialValue: defaultShelfSelect.dataset.selectedShelfId || '',
+            emptyLabel: dontChangeLabel,
+        });
+
+        defaultCabinetSelect.addEventListener('change', function () {
+            populateShelfSelect(defaultCabinetSelect, defaultShelfSelect, {
+                preserveSelection: false,
+                emptyLabel: dontChangeLabel,
+            });
+        });
+    }
+
+    document.querySelectorAll('.inventory-cabinet-select').forEach(function (cabinetSelect) {
+        const entryId = cabinetSelect.dataset.entryId;
+        const shelfSelect = document.querySelector(
+            `.inventory-shelf-select[data-entry-id="${entryId}"]`
+        );
+        if (!shelfSelect) {
+            return;
+        }
+
+        populateShelfSelect(cabinetSelect, shelfSelect, {
+            preserveSelection: true,
+            initialValue: shelfSelect.dataset.selectedShelfId || '',
+            emptyLabel: '-',
+        });
+
+        cabinetSelect.addEventListener('change', function () {
+            populateShelfSelect(cabinetSelect, shelfSelect, {
+                preserveSelection: false,
+                emptyLabel: '-',
+            });
         });
     });
 });
@@ -747,7 +849,7 @@ document.querySelectorAll('form').forEach(function (form) {
     }
 
     .inventory-table-collection {
-        min-width: 122ch;
+        min-width: 138ch;
     }
 
     .inventory-table-collection th:nth-child(1),
@@ -782,16 +884,21 @@ document.querySelectorAll('form').forEach(function (form) {
 
     .inventory-table-collection th:nth-child(7),
     .inventory-table-collection td:nth-child(7) {
-        width: 14ch; /* Price */
+        width: 16ch; /* Shelf */
     }
 
     .inventory-table-collection th:nth-child(8),
     .inventory-table-collection td:nth-child(8) {
-        width: 16ch; /* Date added */
+        width: 14ch; /* Price */
     }
 
     .inventory-table-collection th:nth-child(9),
     .inventory-table-collection td:nth-child(9) {
+        width: 16ch; /* Date added */
+    }
+
+    .inventory-table-collection th:nth-child(10),
+    .inventory-table-collection td:nth-child(10) {
         width: 16ch; /* Buttons */
     }
 

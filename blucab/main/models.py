@@ -1,5 +1,6 @@
 from django.db import models
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.dispatch import receiver
 from django.db.models.signals import post_save
@@ -255,6 +256,39 @@ class MovieUserList(models.Model):
 
         verbose_name = _("User Movie List")
         verbose_name_plural = verbose_name
+
+    def clean(self):
+        super().clean()
+        errors = {}
+
+        if (
+            self.cabinet_id is not None
+            and self.user_id is not None
+            and self.cabinet.user_id != self.user_id
+        ):
+            errors["cabinet"] = _(
+                "The selected cabinet does not belong to this user."
+            )
+
+        if self.shelf_id is not None:
+            if (
+                self.user_id is not None
+                and self.shelf.cabinet.user_id != self.user_id
+            ):
+                errors["shelf"] = _(
+                    "The selected shelf does not belong to this user."
+                )
+            elif self.cabinet_id is None:
+                errors["shelf"] = _(
+                    "Select a cabinet before choosing a shelf."
+                )
+            elif self.shelf.cabinet_id != self.cabinet_id:
+                errors["shelf"] = _(
+                    "The selected shelf does not belong to the selected cabinet."
+                )
+
+        if errors:
+            raise ValidationError(errors)
 
     def __str__(self):
         return f"{self.user.username}: ({self.movie.ean}) {self.movie.title_clean}"

@@ -1,9 +1,10 @@
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from main.models import Movie
-from cabinet.models import UserCabinet
+from cabinet.models import UserCabinet, CabinetShelf
 
 
 class InventorySession(models.Model):
@@ -50,9 +51,52 @@ class InventorySession(models.Model):
         verbose_name=_("Default cabinet"),
     )
 
+    default_shelf = models.ForeignKey(
+        CabinetShelf,
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        default=None,
+        related_name="inventory_sessions",
+        verbose_name=_("Default shelf"),
+    )
+
     class Meta:
         verbose_name = _("Inventory session")
         verbose_name_plural = _("Inventory sessions")
+
+    def clean(self):
+        super().clean()
+        errors = {}
+
+        if (
+            self.default_cabinet_id is not None
+            and self.user_id is not None
+            and self.default_cabinet.user_id != self.user_id
+        ):
+            errors["default_cabinet"] = _(
+                "The selected default cabinet does not belong to this user."
+            )
+
+        if self.default_shelf_id is not None:
+            if (
+                self.user_id is not None
+                and self.default_shelf.cabinet.user_id != self.user_id
+            ):
+                errors["default_shelf"] = _(
+                    "The selected default shelf does not belong to this user."
+                )
+            elif self.default_cabinet_id is None:
+                errors["default_shelf"] = _(
+                    "Select a default cabinet before choosing a default shelf."
+                )
+            elif self.default_shelf.cabinet_id != self.default_cabinet_id:
+                errors["default_shelf"] = _(
+                    "The selected default shelf does not belong to the selected default cabinet."
+                )
+
+        if errors:
+            raise ValidationError(errors)
 
     def __str__(self):
         return f"{self.user.username}: {self.started_at}"
