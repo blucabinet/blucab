@@ -81,8 +81,9 @@
                                 <input type="text" name="name" value="{{ shelf.name }}" maxlength="100"
                                     class="form-control form-control-sm" placeholder="{% trans 'New shelf name' %}"
                                     required>
-                                <button type="submit" class="btn btn-sm btn-success text-nowrap">{% trans "Save"
-                                    %}</button>
+                                <button type="submit" class="btn btn-sm btn-success text-nowrap">
+                                    {% trans "Save" %}
+                                </button>
                                 <button type="button" class="btn btn-sm btn-secondary" data-bs-toggle="collapse"
                                     data-bs-target="#renameShelf{{ shelf.id }}">
                                     {% trans "Cancel" %}
@@ -101,8 +102,9 @@
                                         {% if next_url %}
                                         <input type="hidden" name="next" value="{{ next_url }}">
                                         {% endif %}
-                                        <button type="submit" class="btn btn-sm btn-danger">{% trans "Yes, delete"
-                                            %}</button>
+                                        <button type="submit" class="btn btn-sm btn-danger">
+                                            {% trans "Yes, delete" %}
+                                        </button>
                                     </form>
                                     <button type="button" class="btn btn-sm btn-secondary" data-bs-toggle="collapse"
                                         data-bs-target="#deleteShelf{{ shelf.id }}">
