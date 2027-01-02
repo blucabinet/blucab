@@ -61,7 +61,7 @@ msgstr "Du hast bereits ein Fach in diesem Schrank mit demselben Namen."
 
 #: cabinet/forms.py:135 cabinet/templates/cabinet/cabinet_manage.html:82
 msgid "New shelf name"
-msgstr ""
+msgstr "Neuer Fachname"
 
 #: cabinet/models.py:14
 msgid "Cabinet Name"
@@ -81,18 +81,18 @@ msgstr "Schränke"
 
 #: cabinet/models.py:39 cabinet/templates/cabinet/cabinet_manage.html:131
 msgid "Shelf Name"
-msgstr ""
+msgstr "Fachname"
 
 #: cabinet/models.py:50 inventory/templates/inventory/inventory_check.html:212
 #: inventory/templates/inventory/inventory_check.html:309
 #: inventory/templates/inventory/inventory_check.html:345 main/models.py:242
 #: main/templates/main/view_list.html:137
 msgid "Shelf"
-msgstr ""
+msgstr "Fach"
 
 #: cabinet/models.py:51
 msgid "Shelves"
-msgstr ""
+msgstr "Fächer"
 
 #: cabinet/templates/cabinet/cabinet_add.html:5
 msgid "blucab - Add Cabinet"
@@ -190,12 +190,12 @@ msgstr "blucab - Schränke und Fächer verwalten"
 #: main/templates/main/settings_user.html:54
 #: main/templates/main/settings_user_movie.html:66
 msgid "Manage Cabinets & Shelves"
-msgstr ""
+msgstr "Schränke und Fächer verwalten"
 
 #: cabinet/templates/cabinet/cabinet_manage.html:13
 #, python-format
 msgid "Manage your cabinets and shelves, %(username)s!"
-msgstr ""
+msgstr "Verwalte deine Schränke und Fächer, %(username)s!"
 
 #: cabinet/templates/cabinet/cabinet_manage.html:23
 #: main/templates/main/csv_import.html:41
@@ -275,17 +275,17 @@ msgstr "Lass uns einen Schrank umbenennen"
 #: cabinet/views.py:159
 #, python-format
 msgid "Shelf '%(name)s' added to '%(cabinet)s'."
-msgstr ""
+msgstr "Fach '%(name)s' zu '%(cabinet)s' hinzugefügt."
 
 #: cabinet/views.py:183
 #, python-format
 msgid "Shelf renamed to '%(name)s'."
-msgstr ""
+msgstr "Fach umbenannt in '%(name)s'."
 
 #: cabinet/views.py:203
 #, python-format
 msgid "Shelf '%(name)s' deleted."
-msgstr ""
+msgstr "Fach '%(name)s' gelöscht."
 
 #: contenthandler/models.py:8
 msgid "EAN"
@@ -355,20 +355,20 @@ msgstr "Inventursitzungen"
 
 #: inventory/models.py:78
 msgid "The selected default cabinet does not belong to this user."
-msgstr ""
+msgstr "Der ausgewählte Standardschrank gehört nicht zu diesem Benutzer."
 
 #: inventory/models.py:87
 msgid "The selected default shelf does not belong to this user."
-msgstr ""
+msgstr "Das ausgewählte Standardfach gehört nicht zu diesem Benutzer."
 
 #: inventory/models.py:91
 msgid "Select a default cabinet before choosing a default shelf."
-msgstr ""
+msgstr "Wähle einen Standardschrank, bevor du ein Standardfach auswählst."
 
 #: inventory/models.py:95
 msgid ""
 "The selected default shelf does not belong to the selected default cabinet."
-msgstr ""
+msgstr "Das ausgewählte Standardfach gehört nicht zum ausgewählten Standardschrank."
 
 #: inventory/models.py:114
 #: inventory/templates/inventory/inventory_check.html:74
@@ -685,7 +685,7 @@ msgstr "Suche"
 #: inventory/templates/inventory/inventory_check.html:732
 #: main/templates/main/settings_user_movie.html:356
 msgid "- No shelves for this cabinet -"
-msgstr ""
+msgstr "- Keine Fächer für diesen Schrank -"
 
 #: inventory/templates/inventory/inventory_check.html:770
 msgid "Saving..."
@@ -722,7 +722,7 @@ msgstr "Die Inventarprüfung wurde zurückgesetzt."
 
 #: inventory/views.py:198
 msgid "Invalid movie selection."
-msgstr ""
+msgstr "Ungültige Filmeauswahl."
 
 #: inventory/views.py:233
 #, python-format
@@ -735,7 +735,7 @@ msgstr "Dieser Film wurde bereits geprüft."
 
 #: inventory/views.py:247
 msgid "Invalid scan selection."
-msgstr ""
+msgstr "Ungültige Scan Auswahl."
 
 #: inventory/views.py:263 inventory/views.py:293 main/views.py:624
 msgid "This movie is already in your collection."
@@ -821,11 +821,11 @@ msgstr "Bitte eine Datei für den Upload auswählen."
 
 #: main/csv.py:41
 msgid "Only .csv files are allowed."
-msgstr ""
+msgstr "Nur .csv Dateien sind erlaubt."
 
 #: main/csv.py:48
 msgid "The uploaded file is too large (max. 10 MB)."
-msgstr ""
+msgstr "Die hochgeladene Datei ist zu groß (max. 10 MB)."
 
 #: main/csv.py:61
 msgid "CSV import started in the background. Please wait..."
@@ -849,7 +849,7 @@ msgstr "Wähle Studios..."
 
 #: main/forms.py:117 main/forms.py:187
 msgid "EAN/GTIN may only contain letters and digits (max. 14 characters)."
-msgstr ""
+msgstr "EAN/GTIN darf nur Buchstaben und Ziffern enthalten (max. 14 Zeichen)."
 
 #: main/forms.py:253
 msgid "This inventory code is already in use."
@@ -857,11 +857,11 @@ msgstr "Diese Inventarkennung wird bereits verwendet."
 
 #: main/forms.py:267
 msgid "Enter a valid URL starting with http:// or https://."
-msgstr ""
+msgstr "Eine valide URL beginnend mit http:// oder https:// eingeben."
 
 #: main/forms.py:282 main/models.py:287
 msgid "The selected shelf does not belong to the selected cabinet."
-msgstr ""
+msgstr "Das ausgewählte Fach gehört nicht zum ausgewählten Schrank."
 
 #: main/forms.py:291
 msgid "EAN/GTIN or Title"
@@ -1078,15 +1078,15 @@ msgstr "Nutzer Film Liste"
 
 #: main/models.py:270
 msgid "The selected cabinet does not belong to this user."
-msgstr ""
+msgstr "Der ausgewählte Schrank gehört nicht zu diesem Benutzer."
 
 #: main/models.py:279
 msgid "The selected shelf does not belong to this user."
-msgstr ""
+msgstr "Das ausgewählte Fach gehört nicht zu diesem Benutzer."
 
 #: main/models.py:283
 msgid "Select a cabinet before choosing a shelf."
-msgstr ""
+msgstr "Wähle einen Schrank, bevor du ein Fach auswählst."
 
 #: main/models.py:299 main/templates/main/view.html:208
 msgid "Title (A-Z)"
@@ -1849,11 +1849,11 @@ msgstr "Alle Schränke"
 
 #: main/templates/main/view.html:120
 msgid "All Shelves"
-msgstr ""
+msgstr "Alle Fächer"
 
 #: main/templates/main/view.html:121
 msgid "No Shelf"
-msgstr ""
+msgstr "Kein Fach"
 
 #: main/templates/main/view.html:133
 msgid "More"
@@ -1978,7 +1978,7 @@ msgstr "Schrank auswählen"
 
 #: main/templates/main/view_list.html:69
 msgid "No shelf"
-msgstr ""
+msgstr "Kein Fach"
 
 #: main/templates/main/view_list.html:74
 #: main/templates/main/view_log_list.html:57
