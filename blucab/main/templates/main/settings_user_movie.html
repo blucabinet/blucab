@@ -23,14 +23,15 @@
 {% endif %}
 <br><br>
 {% if user.is_superuser or user|has_group:'Moderator-Movie' %}
-<a href="{% url 'movie_settings' movie.id %}?next={{ request.path }}" class="btn btn-outline-warning" role="button">
+<a href="{% url 'movie_settings' movie.id %}?next={{ request.get_full_path|urlencode }}" class="btn btn-outline-warning"
+    role="button" data-preserve-movie-draft="movie_settings">
     {% trans "Movie" %}
 </a>
 <br><br>
 {% endif %}
 <div class="card" style="max-width: 28rem;">
     <div class="card-body">
-        <form method="post" class="form-group">
+        <form id="user-movie-settings-form" method="post" class="form-group">
             {% csrf_token %}
             {% for field in form %}
             {% if field.name == 'cabinet' %}
@@ -39,16 +40,18 @@
                     {{ field|as_crispy_field }}
                 </div>
                 <div class="ms-2" style="margin-bottom: 1rem;">
-                    <a href="{% url 'cabinet_add' %}?next={{ request.path }}" class="btn btn-outline-success"
-                        title="{% trans 'Add new cabinet' %}">
+                    <a href="{% url 'cabinet_add' %}?next={{ request.get_full_path|urlencode }}"
+                        class="btn btn-outline-success" title="{% trans 'Add new cabinet' %}"
+                        data-preserve-movie-draft="cabinet_add">
                         <b>+</b>
                     </a>
                 </div>
                 <div class="ms-2" style="margin-bottom: 1rem;">
                     <a id="cabinet-delete-btn"
-                        href="{% url 'cabinet_delete' %}?{% if form.cabinet.value %}cabinet={{ form.cabinet.value }}&{% endif %}next={{ request.path }}"
-                        data-base-url="{% url 'cabinet_delete' %}" data-next-url="{{ request.path }}"
-                        class="btn btn-outline-danger" title="{% trans 'Delete cabinet' %}">
+                        href="{% url 'cabinet_delete' %}?{% if form.cabinet.value %}cabinet={{ form.cabinet.value }}&{% endif %}next={{ request.get_full_path|urlencode }}"
+                        data-base-url="{% url 'cabinet_delete' %}" data-next-url="{{ request.get_full_path }}"
+                        class="btn btn-outline-danger" title="{% trans 'Delete cabinet' %}"
+                        data-preserve-movie-draft="cabinet_delete">
                         <b>-</b>
                     </a>
                 </div>
@@ -59,8 +62,9 @@
                     {{ field|as_crispy_field }}
                 </div>
                 <div class="ms-2" style="margin-bottom: 1rem;">
-                    <a href="{% url 'cabinet_manage' %}?next={{ request.path }}" class="btn btn-outline-secondary"
-                        title="{% trans 'Manage Cabinets & Shelves' %}">
+                    <a href="{% url 'cabinet_manage' %}?next={{ request.get_full_path|urlencode }}"
+                        class="btn btn-outline-secondary" title="{% trans 'Manage Cabinets & Shelves' %}"
+                        data-preserve-movie-draft="cabinet_manage">
                         <i class="bi bi-sliders"></i>
                     </a>
                 </div>
@@ -125,7 +129,193 @@
 
 <script>
     document.addEventListener("DOMContentLoaded", function () {
+        const movieForm = document.getElementById("user-movie-settings-form");
+        const draftKey = "blucab_user_movie_draft_{{ user.id }}_{{ movie.id }}";
+        const draftMaxAgeMs = 30 * 60 * 1000;
+        const allowedReferrerPrefixes = [
+            "{% url 'cabinet_manage' %}",
+            "{% url 'movie_settings' movie.id %}",
+        ];
         const ratingInput = document.getElementById("id_rating");
+        const cabinetSelect = document.getElementById("id_cabinet");
+        const shelfSelect = document.getElementById("id_shelf");
+        const shelvesDataElement = document.getElementById("shelves-by-cabinet-data");
+        const cabinetDeleteBtn = document.getElementById("cabinet-delete-btn");
+
+        function clearMovieDraft() {
+            try {
+                sessionStorage.removeItem(draftKey);
+            } catch (e) {
+                // Ignore storage errors
+            }
+        }
+
+        function saveMovieDraft(action) {
+            if (!movieForm) {
+                return;
+            }
+            const fields = {};
+            Array.from(movieForm.elements).forEach(function (el) {
+                if (!el.name || el.type === "hidden" || el.type === "submit" || el.type === "button") {
+                    return;
+                }
+                if (el.type === "checkbox") {
+                    fields[el.name] = el.checked;
+                } else if (el.type === "radio") {
+                    if (el.checked) {
+                        fields[el.name] = el.value;
+                    }
+                } else {
+                    fields[el.name] = el.value;
+                }
+            });
+
+            const payload = {
+                action: action || "",
+                savedAt: Date.now(),
+                fields: fields,
+                existingCabinets: cabinetSelect
+                    ? Array.from(cabinetSelect.options).map(function (opt) { return opt.value; })
+                    : [],
+            };
+
+            try {
+                sessionStorage.setItem(draftKey, JSON.stringify(payload));
+            } catch (e) {
+                // Ignore storage errors
+            }
+        }
+
+        function isAllowedReferrer(referrer) {
+            if (!referrer) {
+                return true;
+            }
+            try {
+                const refUrl = new URL(referrer);
+                if (refUrl.origin !== window.location.origin) {
+                    return false;
+                }
+                return allowedReferrerPrefixes.some(function (prefix) {
+                    return refUrl.pathname.startsWith(prefix);
+                });
+            } catch (e) {
+                return false;
+            }
+        }
+
+        let restoredShelfValue = null;
+
+        function restoreMovieDraft() {
+            if (!movieForm) {
+                return;
+            }
+            let rawDraft = null;
+            try {
+                rawDraft = sessionStorage.getItem(draftKey);
+                sessionStorage.removeItem(draftKey);
+            } catch (e) {
+                return;
+            }
+            if (!rawDraft) {
+                return;
+            }
+
+            let draft = null;
+            try {
+                draft = JSON.parse(rawDraft);
+            } catch (e) {
+                return;
+            }
+            if (!draft || typeof draft.fields !== "object" || draft.fields === null) {
+                return;
+            }
+            if (typeof draft.savedAt === "number" && (Date.now() - draft.savedAt) > draftMaxAgeMs) {
+                return;
+            }
+            if (!isAllowedReferrer(document.referrer)) {
+                return;
+            }
+
+            Object.keys(draft.fields).forEach(function (name) {
+                if (name === "cabinet" || name === "shelf") {
+                    return;
+                }
+                const value = draft.fields[name];
+                const elements = movieForm.elements.namedItem(name);
+                if (!elements) {
+                    return;
+                }
+                const list = elements.tagName ? [elements] : Array.from(elements);
+                list.forEach(function (el) {
+                    if (el.type === "hidden" || el.type === "submit" || el.type === "button") {
+                        return;
+                    }
+                    if (el.type === "checkbox") {
+                        el.checked = Boolean(value);
+                    } else if (el.type === "radio") {
+                        el.checked = (el.value === value);
+                    } else if (value !== null && value !== undefined) {
+                        el.value = String(value);
+                    }
+                });
+            });
+
+            let selectedNewCabinet = false;
+            let cabinetStillExists = true;
+
+            if (cabinetSelect) {
+                const currentOptionValues = Array.from(cabinetSelect.options).map(function (opt) {
+                    return opt.value;
+                });
+
+                if (draft.action === "cabinet_add" && Array.isArray(draft.existingCabinets)) {
+                    const newCabinetValue = currentOptionValues.find(function (val) {
+                        return val !== "" && !draft.existingCabinets.includes(val);
+                    });
+                    if (newCabinetValue) {
+                        cabinetSelect.value = newCabinetValue;
+                        selectedNewCabinet = true;
+                    }
+                }
+
+                if (!selectedNewCabinet && Object.prototype.hasOwnProperty.call(draft.fields, "cabinet")) {
+                    const savedCabinet = String(draft.fields.cabinet || "");
+                    if (currentOptionValues.includes(savedCabinet)) {
+                        cabinetSelect.value = savedCabinet;
+                    } else {
+                        cabinetSelect.value = "";
+                        cabinetStillExists = false;
+                    }
+                }
+            }
+
+            if (selectedNewCabinet || !cabinetStillExists) {
+                restoredShelfValue = "";
+            } else if (Object.prototype.hasOwnProperty.call(draft.fields, "shelf")) {
+                restoredShelfValue = String(draft.fields.shelf || "");
+            }
+        }
+
+        restoreMovieDraft();
+
+        document.querySelectorAll("[data-preserve-movie-draft]").forEach(function (link) {
+            link.addEventListener("click", function (event) {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+                    return;
+                }
+                saveMovieDraft(link.dataset.preserveMovieDraft);
+            });
+        });
+
+        if (movieForm) {
+            movieForm.addEventListener("submit", clearMovieDraft);
+        }
+
+        window.addEventListener("pageshow", function (event) {
+            if (event.persisted) {
+                clearMovieDraft();
+            }
+        });
 
         if (ratingInput) {
             const label = document.querySelector('label[for="id_rating"]');
@@ -142,11 +332,6 @@
                 });
             }
         }
-
-        const cabinetSelect = document.getElementById("id_cabinet");
-        const shelfSelect = document.getElementById("id_shelf");
-        const shelvesDataElement = document.getElementById("shelves-by-cabinet-data");
-        const cabinetDeleteBtn = document.getElementById("cabinet-delete-btn");
 
         function updateCabinetDeleteLink() {
             if (!cabinetSelect || !cabinetDeleteBtn) {
@@ -169,8 +354,10 @@
                 : "---------";
             const noShelvesText = "{% trans '- No shelves for this cabinet -' as no_shelves_text %}{{ no_shelves_text|escapejs }}";
 
-            function updateShelfOptions(preserveSelection) {
-                const currentValue = preserveSelection ? shelfSelect.value : "";
+            function updateShelfOptions(preserveSelection, preferredValue) {
+                const currentValue = preferredValue !== undefined && preferredValue !== null
+                    ? preferredValue
+                    : (preserveSelection ? shelfSelect.value : "");
                 const hasCabinet = cabinetSelect.value !== "";
                 const shelves = hasCabinet ? (shelvesByCabinet[cabinetSelect.value] || []) : [];
 
@@ -195,7 +382,7 @@
                 shelfSelect.disabled = shelves.length === 0;
             }
 
-            updateShelfOptions(true);
+            updateShelfOptions(true, restoredShelfValue);
             updateCabinetDeleteLink();
             cabinetSelect.addEventListener("change", function () {
                 updateShelfOptions(false);
