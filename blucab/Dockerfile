@@ -1,6 +1,6 @@
 # Base image: Debian with current python 3 version installed
 # https://devguide.python.org/versions/
-FROM python:3.13
+FROM python:3.15
 
 RUN apt update && apt install -y gettext curl
 
