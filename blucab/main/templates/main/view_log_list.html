@@ -128,7 +128,7 @@
                                 </td>
                                 <td class="text-secondary fw-bold">{{ log.view_date|date:"Y-m-d - H:i" }}</td>
                                 <td class="fw-normal">
-                                    <a href="{% url 'user_movie_settings' log.movie_user_list.movie.id %}?next={{ request.path }}" class="text-decoration-none" title="{% trans 'Edit movie' %}">
+                                    <a href="{% url 'user_movie_settings' log.movie_user_list.movie.id %}?next={{ request.get_full_path|urlencode }}" class="text-decoration-none" title="{% trans 'Edit movie' %}">
                                         {{ log.movie_user_list.movie.title_clean }}
                                     </a>
                                 </td>

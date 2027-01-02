@@ -72,7 +72,9 @@ def movie_settings(request, movie_id):
         else:
             form = UpdateMovie(instance=movie_model)
 
-    next_url = get_safe_next_url(request, request.GET.get("next"), default="")
+    next_url = get_safe_next_url(
+        request, request.POST.get("next") or request.GET.get("next"), default=""
+    )
 
     return render(
         request,
@@ -108,7 +110,9 @@ def user_movie_settings(request, movie_id):
     else:
         form = UpdateMovieUserList(instance=user_movie_model, user=user)
 
-    next_url = get_safe_next_url(request, request.GET.get("next"), default="")
+    next_url = get_safe_next_url(
+        request, request.POST.get("next") or request.GET.get("next"), default=""
+    )
 
     user_shelves = sorted(
         CabinetShelf.objects.filter(cabinet__user=user),

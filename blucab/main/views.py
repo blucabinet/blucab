@@ -97,6 +97,13 @@ def render_movie_collection(request, context):
     context["movieuserlist"] = page_obj.object_list
     context["page_obj"] = page_obj
 
+    query_params = request.GET.copy()
+    query_params.pop("page", None)
+    query_string = query_params.urlencode()
+    context["return_url"] = (
+        f"{request.path}?{query_string}" if query_string else request.path
+    )
+
     is_partial = request.headers.get("x-requested-with") == "XMLHttpRequest"
     context["is_partial"] = is_partial
 
