@@ -51,9 +51,7 @@
             {% trans "Cabinet Settings" %}
         </div>
         <div class="card-body">
-            <a href="{% url 'cabinet_add' %}?next={{ request.path }}" class="btn btn-outline-success" role="button">{% trans "Add Cabinet" %}</a>
-            <br><br>
-            <a href="{% url 'cabinet_delete' %}?next={{ request.path }}" class="btn btn-outline-danger" role="button">{% trans "Delete Cabinet" %}</a>
+            <a href="{% url 'cabinet_manage' %}?next={{ request.path }}" class="btn btn-outline-success" role="button">{% trans "Manage Cabinets & Shelves" %}</a>
         </div>
     </div>
 

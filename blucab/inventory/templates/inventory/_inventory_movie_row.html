@@ -30,7 +30,8 @@
     <td>
         <select form="inventory-row-form-{{ mu.id }}"
                 name="cabinet_id"
-                class="form-select form-select-sm"
+                class="form-select form-select-sm inventory-cabinet-select"
+                data-entry-id="{{ mu.id }}"
                 style="min-width: 130px;">
             <option value="">-</option>
             {% for cabinet in cabinets %}
@@ -38,6 +39,16 @@
                     {{ cabinet.name }}
                 </option>
             {% endfor %}
+        </select>
+    </td>
+    <td>
+        <select form="inventory-row-form-{{ mu.id }}"
+                name="shelf_id"
+                class="form-select form-select-sm inventory-shelf-select"
+                data-entry-id="{{ mu.id }}"
+                data-selected-shelf-id="{{ mu.shelf_id|default:'' }}"
+                style="min-width: 130px;">
+            <option value="">-</option>
         </select>
     </td>
     <td>

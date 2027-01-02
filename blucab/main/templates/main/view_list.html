@@ -37,6 +37,7 @@
                             <option value="set_archived">{% trans "Mark as 'Archived'" %}</option>
                             <option value="set_viewed">{% trans "Mark as 'Viewed'" %}</option>
                             <option value="set_cabinet">{% trans "Assign cabinet" %}</option>
+                            <option value="set_shelf">{% trans "Assign shelf" %}</option>
                         </optgroup>
                         
                         <optgroup label="{% trans 'Remove state' %}">
@@ -45,6 +46,7 @@
                             <option value="unset_archived">{% trans "Remove 'Archived' mark" %}</option>
                             <option value="unset_viewed">{% trans "Remove 'Viewed' mark" %}</option>
                             <option value="unset_cabinet">{% trans "Remove from cabinet" %}</option>
+                            <option value="unset_shelf">{% trans "Remove from shelf" %}</option>
                         </optgroup>
 
                         <optgroup label="{% trans 'Danger Zone' %}">
@@ -59,6 +61,12 @@
                         {% for cabinet in cabinets %}
                             <option value="{{ cabinet.id }}">{{ cabinet.name }}</option>
                         {% endfor %}
+                    </select>
+                </div>
+
+                <div class="col-auto" id="shelf-select-container" style="display: none;">
+                    <select name="shelf_id" class="form-select form-select-sm border-secondary" id="shelf-select">
+                        <option value="">-- {% trans "No shelf" %} --</option>
                     </select>
                 </div>
                 
@@ -123,6 +131,12 @@
                                     {% trans "Cabinet" %}
                                     <i class="bi bi-arrow-down-up ms-1 sort-indicator"></i>
                                 </th>
+
+                                <th scope="col" class="bg-light"
+                                    data-sort-column="9" style="cursor: pointer;">
+                                    {% trans "Shelf" %}
+                                    <i class="bi bi-arrow-down-up ms-1 sort-indicator"></i>
+                                </th>
                             </tr>
                             <tr class="bg-light">
                             <th class="bg-light"></th>
@@ -175,6 +189,15 @@
                                     placeholder="{% trans 'Filter' %}"
                                     aria-label="{% trans 'Filter cabinet' %}">
                             </th>
+
+                            <th class="bg-light">
+                                <input type="text"
+                                    class="form-control form-control-sm column-filter"
+                                    data-column="9"
+                                    data-filter-type="text"
+                                    placeholder="{% trans 'Filter' %}"
+                                    aria-label="{% trans 'Filter shelf' %}">
+                            </th>
                         </tr>
                         </thead>
                         <tbody>
@@ -226,10 +249,11 @@
                                     {% endif %}
                                 </td>
                                 <td class="text-secondary">{{ mu.cabinet.name|default:"-" }}</td>
+                                <td class="text-secondary">{{ mu.shelf.name|default:"-" }}</td>
                             </tr>
                             {% empty %}
                             <tr>
-                                <td colspan="9" class="text-center py-4 text-muted">{% trans "Your list is empty." %}</td>
+                                <td colspan="10" class="text-center py-4 text-muted">{% trans "Your list is empty." %}</td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -307,6 +331,8 @@
         }
     </style>
 
+    {{ shelves_by_cabinet|json_script:"list-shelves-by-cabinet-data" }}
+
     <script>
         document.getElementById('selectAll').addEventListener('change', function() {
             const checkboxes = document.querySelectorAll('.movie-checkbox');
@@ -318,17 +344,102 @@
         const actionSelect = document.getElementById('bulk-action-select');
         const cabinetContainer = document.getElementById('cabinet-select-container');
         const cabinetSelect = document.getElementById('cabinet-select');
+        const shelfContainer = document.getElementById('shelf-select-container');
+        const shelfSelect = document.getElementById('shelf-select');
+        const listShelvesByCabinet = JSON.parse(
+            document.getElementById('list-shelves-by-cabinet-data').textContent || '{}'
+        );
+        const noShelfLabel = shelfSelect.options[0].textContent;
+        const selectShelfLabel = "-- {% trans 'Select shelf' as select_shelf_label %}{{ select_shelf_label|escapejs }} --";
+        const noShelvesAvailableLabel = "{% trans '- No shelves available -' as no_shelves_available_label %}{{ no_shelves_available_label|escapejs }}";
+
+        function updateBulkShelfOptions() {
+            shelfSelect.innerHTML = '';
+
+            if (actionSelect.value === 'set_shelf') {
+                let totalShelves = 0;
+                const emptyOption = document.createElement('option');
+                emptyOption.value = '';
+                shelfSelect.appendChild(emptyOption);
+
+                Array.from(cabinetSelect.options).forEach(function(cabinetOption) {
+                    if (!cabinetOption.value) {
+                        return;
+                    }
+                    const shelves = listShelvesByCabinet[cabinetOption.value] || [];
+                    if (shelves.length === 0) {
+                        return;
+                    }
+
+                    const group = document.createElement('optgroup');
+                    group.label = cabinetOption.textContent.trim();
+
+                    shelves.forEach(function(shelf) {
+                        const option = document.createElement('option');
+                        option.value = shelf.id;
+                        option.textContent = shelf.name;
+                        group.appendChild(option);
+                        totalShelves += 1;
+                    });
+
+                    shelfSelect.appendChild(group);
+                });
+
+                emptyOption.textContent = totalShelves > 0
+                    ? selectShelfLabel
+                    : noShelvesAvailableLabel;
+                shelfSelect.disabled = totalShelves === 0;
+                shelfSelect.setAttribute('required', 'required');
+                shelfContainer.style.display = 'block';
+                return;
+            }
+
+            shelfSelect.disabled = false;
+            shelfSelect.removeAttribute('required');
+
+            const shelves = listShelvesByCabinet[cabinetSelect.value] || [];
+            const emptyOption = document.createElement('option');
+            emptyOption.value = '';
+            emptyOption.textContent = noShelfLabel;
+            shelfSelect.appendChild(emptyOption);
+
+            shelves.forEach(function(shelf) {
+                const option = document.createElement('option');
+                option.value = shelf.id;
+                option.textContent = shelf.name;
+                shelfSelect.appendChild(option);
+            });
+
+            if (actionSelect.value === 'set_cabinet' && shelves.length > 0) {
+                shelfContainer.style.display = 'block';
+            } else {
+                shelfContainer.style.display = 'none';
+                shelfSelect.value = '';
+            }
+        }
 
         actionSelect.addEventListener('change', function() {
             if (this.value === 'set_cabinet') {
                 cabinetContainer.style.display = 'block';
                 cabinetSelect.setAttribute('required', 'required');
+                updateBulkShelfOptions();
+            } else if (this.value === 'set_shelf') {
+                cabinetContainer.style.display = 'none';
+                cabinetSelect.removeAttribute('required');
+                cabinetSelect.value = '';
+                updateBulkShelfOptions();
             } else {
                 cabinetContainer.style.display = 'none';
                 cabinetSelect.removeAttribute('required');
                 cabinetSelect.value = '';
+                shelfContainer.style.display = 'none';
+                shelfSelect.removeAttribute('required');
+                shelfSelect.disabled = false;
+                shelfSelect.value = '';
             }
         });
+
+        cabinetSelect.addEventListener('change', updateBulkShelfOptions);
 
         document.getElementById('executeBtn').addEventListener('click', function() {
             const form = document.getElementById('bulkActionForm');
@@ -346,6 +457,9 @@
                 const deleteModal = new bootstrap.Modal(document.getElementById('deleteModal'));
                 deleteModal.show();
             } else if (action !== '') {
+                if (!form.reportValidity()) {
+                    return;
+                }
                 form.submit();
             }
         });
@@ -369,6 +483,7 @@
         // Column filtering
         const table = document.querySelector('.table-responsive table');
         const tbody = table.querySelector('tbody');
+        const columnCount = table.tHead.rows[0].cells.length;
 
         function applyColumnFilters() {
             const filters = Array.from(
@@ -376,7 +491,7 @@
             );
 
             const rows = Array.from(tbody.rows).filter(
-                row => row.cells.length === 9
+                row => row.cells.length === columnCount
             );
 
             rows.forEach(row => {
@@ -406,7 +521,6 @@
         });
 
         // Column sorting: supports text and Boolean columns
-        const columnCount = table.tHead.rows[0].cells.length;
 
         table.querySelectorAll('[data-sort-column]').forEach(header => {
             header.addEventListener('click', () => {

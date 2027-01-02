@@ -2,12 +2,15 @@ from django.shortcuts import render, redirect
 from django.contrib.auth.decorators import login_required
 from django.utils.translation import gettext as _
 from .models import UserSettings, MovieUserList, Movie
+from cabinet.models import CabinetShelf
+from cabinet.utils import natural_name_key
 from .forms import (
     UpdateUserSettings,
     UpdateMovieUserList,
     UpdateMovie,
     UpdateMovieAsModerator,
 )
+from .utils import get_safe_next_url
 
 
 @login_required
@@ -61,17 +64,17 @@ def movie_settings(request, movie_id):
         if form.is_valid():
             form.save()
 
-        next_url = request.POST.get("next")
-        if next_url:
-            return redirect(next_url)
-        return redirect("view")
+        next_url = get_safe_next_url(request, request.POST.get("next"), default="view")
+        return redirect(next_url)
     else:
         if reduced_edit:
             form = UpdateMovieAsModerator(instance=movie_model)
         else:
             form = UpdateMovie(instance=movie_model)
 
-    next_url = request.GET.get("next", "")
+    next_url = get_safe_next_url(
+        request, request.POST.get("next") or request.GET.get("next"), default=""
+    )
 
     return render(
         request,
@@ -91,10 +94,8 @@ def user_movie_settings(request, movie_id):
 
     if request.method == "POST" and "delete" in request.POST:
         user_movie_model.delete()
-        next_url = request.POST.get("next")
-        if next_url:
-            return redirect(next_url)
-        return redirect("view")
+        next_url = get_safe_next_url(request, request.POST.get("next"), default="view")
+        return redirect(next_url)
 
     if request.method == "POST":
         form = UpdateMovieUserList(request.POST, instance=user_movie_model, user=user)
@@ -102,17 +103,34 @@ def user_movie_settings(request, movie_id):
         if form.is_valid():
             form.save()
 
-            next_url = request.POST.get("next")
-            if next_url:
-                return redirect(next_url)
-            return redirect("view")
+            next_url = get_safe_next_url(
+                request, request.POST.get("next"), default="view"
+            )
+            return redirect(next_url)
     else:
         form = UpdateMovieUserList(instance=user_movie_model, user=user)
 
-    next_url = request.GET.get("next", "")
+    next_url = get_safe_next_url(
+        request, request.POST.get("next") or request.GET.get("next"), default=""
+    )
+
+    user_shelves = sorted(
+        CabinetShelf.objects.filter(cabinet__user=user),
+        key=natural_name_key,
+    )
+    shelves_by_cabinet = {}
+    for shelf in user_shelves:
+        shelves_by_cabinet.setdefault(str(shelf.cabinet_id), []).append(
+            {"id": str(shelf.id), "name": shelf.name}
+        )
 
     return render(
         request,
         "main/settings_user_movie.html",
-        {"form": form, "movie": user_movie_model.movie, "next_url": next_url},
+        {
+            "form": form,
+            "movie": user_movie_model.movie,
+            "next_url": next_url,
+            "shelves_by_cabinet": shelves_by_cabinet,
+        },
     )

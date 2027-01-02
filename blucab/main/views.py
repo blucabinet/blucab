@@ -8,18 +8,21 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.utils import timezone
 from django.utils.dateparse import parse_date
+from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 from django.urls import reverse_lazy, reverse
 from .models import (
     User,
     UserSettings,
-    UserCabinet,
     MovieUserList,
     Movie,
     MovieViewLog,
 )
+from cabinet.models import UserCabinet, CabinetShelf
+from cabinet.utils import natural_name_key
 from .forms import AddMovieForm, MovieErrorReportForm, MovieViewLogForm
+from .utils import get_safe_next_url
 from contenthandler.tasks import task_add_new_movie
 
 
@@ -32,6 +35,24 @@ DEBUG = env.bool("DEBUG", False)
 ALLOW_MOVIE_ERROR_REPORT = env.bool("BLUCAB_ALLOW_MOVIE_ERROR_REPORT", True)
 
 MOVIES_PER_CHUNK = 30
+MAX_DB_ID = 9223372036854775807
+
+
+def _parse_positive_int(value):
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        return None
+    return parsed if 0 < parsed <= MAX_DB_ID else None
+
+
+def _parse_positive_int_list(values):
+    parsed_ids = []
+    for value in values:
+        parsed = _parse_positive_int(value)
+        if parsed is not None:
+            parsed_ids.append(parsed)
+    return parsed_ids
 
 
 class RegexReplace(Func):
@@ -75,6 +96,13 @@ def render_movie_collection(request, context):
 
     context["movieuserlist"] = page_obj.object_list
     context["page_obj"] = page_obj
+
+    query_params = request.GET.copy()
+    query_params.pop("page", None)
+    query_string = query_params.urlencode()
+    context["return_url"] = (
+        f"{request.path}?{query_string}" if query_string else request.path
+    )
 
     is_partial = request.headers.get("x-requested-with") == "XMLHttpRequest"
     context["is_partial"] = is_partial
@@ -181,6 +209,7 @@ def cab_uname(request, uname):
         "movie",
         "movie__format",
         "cabinet",
+        "shelf",
     ).prefetch_related(
         "movie__actors",
         "movie__directors",
@@ -226,7 +255,10 @@ def view(request):
         .values_list("cabinet_id", flat=True)
         .distinct()
     )
-    cabinets = UserCabinet.objects.filter(id__in=active_cabinet_ids)
+    cabinets = sorted(
+        UserCabinet.objects.filter(id__in=active_cabinet_ids),
+        key=natural_name_key,
+    )
 
     # Apply filters
     filter_dvd = request.GET.get("filter_dvd") == "1"
@@ -238,6 +270,7 @@ def view(request):
     filter_is_series = request.GET.get("filter_is_series", "")
     filter_is_3d = request.GET.get("filter_is_3d", "")
     selected_cabinet = request.GET.get("cabinet", "")
+    selected_shelf = request.GET.get("shelf", "")
     search_query = request.GET.get("search", "")
 
     if filter_dvd or filter_bd:
@@ -274,11 +307,38 @@ def view(request):
     elif filter_is_3d == "0":
         movieuserlist = movieuserlist.filter(movie__is_bluray_3d=False)
 
+    shelves = []
     if selected_cabinet:
         if selected_cabinet == "none":
             movieuserlist = movieuserlist.filter(cabinet__isnull=True)
-        elif selected_cabinet:
-            movieuserlist = movieuserlist.filter(cabinet_id=selected_cabinet)
+            selected_shelf = ""
+        else:
+            cabinet_id = _parse_positive_int(selected_cabinet)
+            if cabinet_id is not None:
+                movieuserlist = movieuserlist.filter(cabinet_id=cabinet_id)
+                selected_cabinet = str(cabinet_id)
+                shelves = sorted(
+                    CabinetShelf.objects.filter(
+                        cabinet_id=cabinet_id,
+                        cabinet__user=user,
+                    ),
+                    key=natural_name_key,
+                )
+                if selected_shelf == "none":
+                    movieuserlist = movieuserlist.filter(shelf__isnull=True)
+                elif selected_shelf:
+                    shelf_id = _parse_positive_int(selected_shelf)
+                    valid_shelf_ids = {shelf.id for shelf in shelves}
+                    if shelf_id is not None and shelf_id in valid_shelf_ids:
+                        movieuserlist = movieuserlist.filter(shelf_id=shelf_id)
+                        selected_shelf = str(shelf_id)
+                    else:
+                        selected_shelf = ""
+            else:
+                selected_cabinet = ""
+                selected_shelf = ""
+    else:
+        selected_shelf = ""
 
     if search_query:
         movieuserlist = movieuserlist.filter(
@@ -345,6 +405,7 @@ def view(request):
         "movie",
         "movie__format",
         "cabinet",
+        "shelf",
     ).prefetch_related(
         "movie__actors",
         "movie__directors",
@@ -377,6 +438,8 @@ def view(request):
             "filter_is_3d": filter_is_3d,
             "cabinets": cabinets,
             "selected_cabinet": selected_cabinet,
+            "shelves": shelves,
+            "selected_shelf": selected_shelf,
         },
     )
 
@@ -386,11 +449,23 @@ def view_list(request):
     user = request.user
 
     movieuserlist = MovieUserList.objects.filter(user=user)
-    cabinets = UserCabinet.objects.filter(user=user)
+    cabinets_qs = UserCabinet.objects.filter(user=user)
+    cabinets = sorted(cabinets_qs, key=natural_name_key)
+    user_shelves = sorted(
+        CabinetShelf.objects.filter(cabinet__user=user),
+        key=natural_name_key,
+    )
+    shelves_by_cabinet = {}
+    for shelf in user_shelves:
+        shelves_by_cabinet.setdefault(str(shelf.cabinet_id), []).append(
+            {"id": str(shelf.id), "name": shelf.name}
+        )
 
     if request.method == "POST":
         action = request.POST.get("action")
-        selected_ids = request.POST.getlist("selected_movies")
+        selected_ids = _parse_positive_int_list(
+            request.POST.getlist("selected_movies")
+        )
 
         if action and selected_ids:
             selected_movies = movieuserlist.filter(id__in=selected_ids)
@@ -408,13 +483,49 @@ def view_list(request):
                 selected_movies.update(viewed=True)
 
             elif action == "set_cabinet":
-                cabinet_id = request.POST.get("cabinet_id")
-                if cabinet_id:
-                    if cabinets.filter(id=cabinet_id).exists():
-                        selected_movies.update(cabinet_id=cabinet_id)
+                cabinet_id = _parse_positive_int(request.POST.get("cabinet_id"))
+                if cabinet_id is not None and cabinets_qs.filter(id=cabinet_id).exists():
+                    raw_shelf_id = (request.POST.get("shelf_id") or "").strip()
+                    if raw_shelf_id:
+                        shelf_id = _parse_positive_int(raw_shelf_id)
+                        if (
+                            shelf_id is not None
+                            and CabinetShelf.objects.filter(
+                                id=shelf_id,
+                                cabinet_id=cabinet_id,
+                                cabinet__user=user,
+                            ).exists()
+                        ):
+                            selected_movies.update(
+                                cabinet_id=cabinet_id,
+                                shelf_id=shelf_id,
+                            )
+                        else:
+                            messages.error(request, "Invalid shelf selection.")
+                            return redirect("view_list")
                     else:
-                        messages.error(request, "Invalid cabinet selection.")
-                        return redirect("view_list")
+                        selected_movies.update(cabinet_id=cabinet_id, shelf=None)
+                else:
+                    messages.error(request, "Invalid cabinet selection.")
+                    return redirect("view_list")
+
+            elif action == "set_shelf":
+                shelf_id = _parse_positive_int(request.POST.get("shelf_id"))
+                shelf = (
+                    CabinetShelf.objects.select_related("cabinet")
+                    .filter(id=shelf_id, cabinet__user=user)
+                    .first()
+                    if shelf_id is not None
+                    else None
+                )
+                if shelf is not None:
+                    selected_movies.update(
+                        cabinet_id=shelf.cabinet_id,
+                        shelf_id=shelf.id,
+                    )
+                else:
+                    messages.error(request, "Invalid shelf selection.")
+                    return redirect("view_list")
 
             elif action == "unset_activated":
                 selected_movies.update(activated=False)
@@ -429,7 +540,10 @@ def view_list(request):
                 selected_movies.update(viewed=False)
 
             elif action == "unset_cabinet":
-                selected_movies.update(cabinet=None)
+                selected_movies.update(cabinet=None, shelf=None)
+
+            elif action == "unset_shelf":
+                selected_movies.update(shelf=None)
 
             elif action == "delete":
                 deleted_count, _ = selected_movies.delete()
@@ -447,7 +561,9 @@ def view_list(request):
 
     movieuserlist = movieuserlist.order_by("movie__title_clean")
 
-    movieuserlist = movieuserlist.select_related("movie", "cabinet", "movie__format")
+    movieuserlist = movieuserlist.select_related(
+        "movie", "cabinet", "shelf", "movie__format"
+    )
 
     return render(
         request,
@@ -455,6 +571,7 @@ def view_list(request):
         {
             "movieuserlist": movieuserlist,
             "cabinets": cabinets,
+            "shelves_by_cabinet": shelves_by_cabinet,
         },
     )
 
@@ -496,9 +613,9 @@ def add_movie(request):
                 msg = _(
                     "Movie '<a href='%(edit_url)s' class='alert-link'>%(title)s</a>' successfully added to your <a href='%(url)s' class='alert-link'>collection</a>"
                 ) % {
-                    "url": url,
-                    "edit_url": f"{edit_url}?next={request.path}",
-                    "title": title,
+                    "url": escape(url),
+                    "edit_url": escape(f"{edit_url}?next={request.path}"),
+                    "title": escape(title),
                 }
 
                 messages.success(request, mark_safe(msg))
@@ -530,8 +647,8 @@ def add_movie(request):
                     msg = _(
                         "The movie '%(title)s' is already in your collection. <a href='%(edit_url)s' class='alert-link'>Edit</a>"
                     ) % {
-                        "title": movie_by_ean.title_clean,
-                        "edit_url": f"{edit_url}?next={request.path}",
+                        "title": escape(movie_by_ean.title_clean),
+                        "edit_url": escape(f"{edit_url}?next={request.path}"),
                     }
 
                     messages.warning(request, mark_safe(msg))
@@ -593,7 +710,7 @@ def add_view_log(request, mu_id):
         id=mu_id,
         user=request.user,
     )
-    next_url = request.GET.get("next", "view")
+    next_url = get_safe_next_url(request, request.GET.get("next"), default="view")
 
     if request.method == "POST":
         form = MovieViewLogForm(request.POST)
@@ -633,7 +750,7 @@ def add_view_log(request, mu_id):
 
 @login_required
 def delete_view_log(request, log_id):
-    next_url = request.GET.get("next", "view")
+    next_url = get_safe_next_url(request, request.GET.get("next"), default="view")
 
     if request.method == "POST":
         log = get_object_or_404(
@@ -659,7 +776,7 @@ def view_log_list(request):
 
     if request.method == "POST":
         action = request.POST.get("action")
-        selected_ids = request.POST.getlist("selected_logs")
+        selected_ids = _parse_positive_int_list(request.POST.getlist("selected_logs"))
 
         if action == "delete" and selected_ids:
             logs_to_delete = view_logs.filter(id__in=selected_ids)
@@ -681,13 +798,34 @@ def view_log_list(request):
             )
         return redirect("view_log_list")
 
-    date_from = request.GET.get("date_from", "")
-    date_to = request.GET.get("date_to", "")
+    default_date_from = (
+        timezone.localdate(user.date_joined) if user.date_joined else None
+    )
+    default_date_to = timezone.localdate()
 
-    if date_from:
-        view_logs = view_logs.filter(view_date__gte=date_from)
-    if date_to:
-        view_logs = view_logs.filter(view_date__lte=date_to)
+    if "date_from" in request.GET:
+        raw_date_from = request.GET.get("date_from", "").strip()
+        parsed_date_from = parse_date(raw_date_from) if raw_date_from else None
+    else:
+        parsed_date_from = default_date_from
+
+    if "date_to" in request.GET:
+        raw_date_to = request.GET.get("date_to", "").strip()
+        parsed_date_to = parse_date(raw_date_to) if raw_date_to else None
+    else:
+        parsed_date_to = default_date_to
+
+    if parsed_date_from:
+        view_logs = view_logs.filter(view_date__date__gte=parsed_date_from)
+        date_from = parsed_date_from.isoformat()
+    else:
+        date_from = ""
+
+    if parsed_date_to:
+        view_logs = view_logs.filter(view_date__date__lte=parsed_date_to)
+        date_to = parsed_date_to.isoformat()
+    else:
+        date_to = ""
 
     view_logs = view_logs.order_by("-view_date")
 
@@ -722,14 +860,12 @@ def report_movie_error(request, movie_id):
             report.user = request.user
             report.save()
 
-        next_url = request.POST.get("next")
-        if next_url:
-            return redirect(next_url)
-        return redirect("view")
+        next_url = get_safe_next_url(request, request.POST.get("next"), default="view")
+        return redirect(next_url)
     else:
         form = MovieErrorReportForm()
 
-    next_url = request.GET.get("next", "")
+    next_url = get_safe_next_url(request, request.GET.get("next"), default="")
 
     return render(
         request,

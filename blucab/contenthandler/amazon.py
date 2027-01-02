@@ -1,6 +1,7 @@
 from bs4 import BeautifulSoup
 import requests
 import re
+from urllib.parse import urljoin, urlparse
 
 from environs import Env
 
@@ -8,6 +9,7 @@ env = Env()
 env.read_env()
 
 AMAZON_BASE_URL = "https://www.amazon.de"
+AMAZON_REQUEST_TIMEOUT = 15
 AMAZON_ASIN = "ASIN"
 AMAZON_STR_FSK = "Alterseinstufung"
 AMAZON_STR_FSK_NO = "Freigegeben ohne Altersbeschränkung"
@@ -144,15 +146,30 @@ class contentParser:
         },
     )
 
+    @staticmethod
+    def _build_safe_product_url(href: str) -> str | None:
+        if not isinstance(href, str) or not href.strip():
+            return None
+
+        product_url = urljoin(AMAZON_BASE_URL, href.strip())
+        parsed = urlparse(product_url)
+
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return None
+
+        return product_url
+
     def __init__(self, search_term, item_limit=1):
         self.search_link_list = []
         self.soups = []
 
-        # The webpage URL for searches
-        URL = AMAZON_BASE_URL + "/s?k=" + search_term + "&ref=nb_sb_noss"
-
         # HTTP Request
-        webpage = requests.get(URL, headers=self.HEADERS)
+        webpage = requests.get(
+            f"{AMAZON_BASE_URL}/s",
+            params={"k": search_term, "ref": "nb_sb_noss"},
+            headers=self.HEADERS,
+            timeout=AMAZON_REQUEST_TIMEOUT,
+        )
 
         if webpage.status_code != 200:
             print(f"An parsing error occurred with status {webpage.status_code}")
@@ -168,14 +185,20 @@ class contentParser:
         for link in links:
             self.search_link_list.append(link.get("href"))
 
-        for i in range(len(self.search_link_list)):
+        for href in self.search_link_list:
+            product_url = self._build_safe_product_url(href)
+            if not product_url:
+                continue
+
             new_webpage = requests.get(
-                AMAZON_BASE_URL + self.search_link_list[i], headers=self.HEADERS
+                product_url,
+                headers=self.HEADERS,
+                timeout=AMAZON_REQUEST_TIMEOUT,
             )
 
             self.soups.append(BeautifulSoup(new_webpage.content, "lxml"))
 
-            if i == item_limit - 1:
+            if len(self.soups) >= item_limit:
                 break
 
         return
@@ -183,7 +206,7 @@ class contentParser:
     def _get_str_numbers(self, string):
         return re.findall(r"\b\d+\b", string)
 
-    def get_product_information(self, soup, searchtext: str) -> str:
+    def get_product_information(self, soup, searchtext: str) -> str | None:
         try:
             feature = soup.find("div", attrs={"id": "detailBullets_feature_div"})
 
@@ -226,7 +249,7 @@ class contentParser:
     def get_asin(self, soup) -> str:
         return self.get_product_information(soup, AMAZON_ASIN)
 
-    def get_image_url(self, soup, use_hd=False) -> str:
+    def get_image_url(self, soup, use_hd=False) -> str | None:
 
         if use_hd:
             type = AMAZON_STR_PICTURE_HD
@@ -245,7 +268,7 @@ class contentParser:
 
         return img_url
 
-    def get_genre(self, soup) -> str:
+    def get_genre(self, soup) -> str | None:
 
         try:
             genre = soup.find("tr", attrs={"class": "a-spacing-small po-genre"}).find(
@@ -260,7 +283,7 @@ class contentParser:
 
         return genre_string
 
-    def get_title(self, soup) -> str:
+    def get_title(self, soup) -> str | None:
 
         try:
             title = soup.find("span", attrs={"id": "productTitle"})
@@ -274,7 +297,7 @@ class contentParser:
 
         return title_string
 
-    def get_content(self, soup) -> str:
+    def get_content(self, soup) -> str | None:
 
         try:
             content = soup.find("div", attrs={"id": "productDescription"})
@@ -296,7 +319,7 @@ class contentParser:
 
         return title.strip()
 
-    def get_format(self, soup) -> str:
+    def get_format(self, soup) -> str | None:
         input = self.get_title(soup)
 
         if input:
@@ -355,7 +378,7 @@ class contentParser:
     def get_fsk_str(self, soup) -> str:
         return self.get_product_information(soup, AMAZON_STR_FSK)
 
-    def get_fsk(self, soup) -> int:
+    def get_fsk(self, soup) -> int | None:
         fsk = self.get_fsk_str(soup)
 
         try:
@@ -393,8 +416,9 @@ class contentParser:
     def get_runtime_str(self, soup) -> str:
         return self.get_product_information(soup, AMAZON_STR_RUNTIME)
 
-    def get_runtime_min(self, soup) -> int:
+    def get_runtime_min(self, soup) -> int | None:
         rtime = self.get_runtime_str(soup)
+        total_minutes = None
 
         try:
             str_count_hour = rtime.count(AMAZON_STR_HOUR) + rtime.count(
@@ -427,7 +451,7 @@ class contentParser:
     def get_release_year_str(self, soup) -> str:
         return self.get_product_information(soup, AMAZON_STR_RELEASE)
 
-    def get_release_year(self, soup) -> str:
+    def get_release_year(self, soup) -> str | None:
         ryear = self.get_release_year_str(soup)
 
         try:

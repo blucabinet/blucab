@@ -1,0 +1,43 @@
+{% extends 'main/base.html' %}
+{% load i18n %}
+
+{% block title %}
+{% trans "blucab - Rename Cabinet" %}
+{% endblock %}
+
+{% load crispy_forms_tags %}
+
+{% block content %}
+<h1>{% trans "Rename Cabinet" %}</h1>
+
+{% if user.is_authenticated %}
+    {% load static %}
+    <div>{% trans "Let's rename a cabinet" %} {{ user.get_username }}!</div>
+    <br>
+    <div class="card" style="max-width: 28rem;">
+        <div class="card-body">
+            <form method="post" class="form-group">
+                {% csrf_token %}
+                {{ form|crispy }}
+                {% if next_url %}
+                    <input type="hidden" name="next" value="{{ next_url }}">
+                {% endif %}
+                <button type="submit" class="btn btn-success mt-3">{% trans "Save" %}</button>
+            </form>
+        </div>
+    </div>
+    {% if next_url %}
+        <br>
+        <a href="{{ next_url }}" class="btn btn-light" role="button">{% trans "Back" %}</a>
+        <br>
+    {% else %}
+        <br>
+        <a href="{% url 'settings' %}" class="btn btn-light" role="button">{% trans "Back" %}</a>
+        <br>
+    {% endif %}
+{% else %}
+    <div>{% trans "Welcome!" %}</div>
+    <a class="nav-link" href="{% url 'login' %}">{% trans "Login" %}</a>
+{% endif %}
+
+{% endblock %}

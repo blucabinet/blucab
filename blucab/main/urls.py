@@ -1,7 +1,6 @@
 from django.urls import path
 from . import views
 from . import autocomplete
-from . import cabinet
 from . import views_settings
 from . import csv
 
@@ -21,12 +20,6 @@ urlpatterns = [
         "user/movie_settings/<int:movie_id>",
         views_settings.user_movie_settings,
         name="user_movie_settings",
-    ),
-    path("user/cabinet/add/", cabinet.CabinetCreateView.as_view(), name="cabinet_add"),
-    path(
-        "user/cabinet/delete/",
-        cabinet.CabinetDeleteView.as_view(),
-        name="cabinet_delete",
     ),
     path(
         "movie_settings/<int:movie_id>",

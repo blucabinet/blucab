@@ -16,12 +16,15 @@ User = get_user_model()
 
 @login_required
 def check_task_status(request, task_id):
+    owned_task_ids = request.session.get("owned_task_ids", [])
+    if task_id not in owned_task_ids:
+        return JsonResponse({"error": "Forbidden"}, status=403)
+
     task = AsyncResult(task_id)
 
     result = task.result
-
     if isinstance(result, Exception):
-        result = str(result)
+        result = None
 
     return JsonResponse(
         {

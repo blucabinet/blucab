@@ -1,3 +1,4 @@
+import re
 from rest_framework import serializers
 import rest_framework.exceptions as exceptions
 from main.models import User, Movie, MovieUserList, UserSettings
@@ -41,7 +42,7 @@ class MovieUserSerializer(serializers.ModelSerializer):
 
 
 class CreateMovieUserSerializer(serializers.ModelSerializer):
-    ean = serializers.CharField()
+    ean = serializers.CharField(max_length=14)
 
     class Meta:
         model = MovieUserList
@@ -49,6 +50,14 @@ class CreateMovieUserSerializer(serializers.ModelSerializer):
         extra_kwargs = {
             "ean": {"required": True},
         }
+
+    def validate_ean(self, value):
+        ean = value.strip()
+        if not re.fullmatch(r"[A-Za-z0-9]{8,14}", ean):
+            raise serializers.ValidationError(
+                "EAN/GTIN must contain 8 to 14 alphanumeric characters."
+            )
+        return ean
 
     def create(self, validated_data):
         ch = handler()

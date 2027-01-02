@@ -1,14 +1,19 @@
+import re
 from django import forms
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.utils.translation import gettext_lazy as _
 from dal import autocomplete
 from .models import (
-    UserCabinet,
     UserSettings,
     MovieUserList,
     Movie,
     MovieErrorReport,
     MovieViewLog,
 )
+from cabinet.models import UserCabinet, CabinetShelf
+
+SAFE_EAN_PATTERN = re.compile(r"^[A-Za-z0-9]{1,14}$")
 
 
 class UpdateUserSettings(forms.ModelForm):
@@ -105,6 +110,13 @@ class UpdateMovie(forms.ModelForm):
             ),
         }
 
+    def clean_ean(self):
+        ean = (self.cleaned_data.get("ean") or "").strip()
+        if not SAFE_EAN_PATTERN.fullmatch(ean):
+            raise forms.ValidationError(
+                _("EAN/GTIN may only contain letters and digits (max. 14 characters).")
+            )
+        return ean
 
 class UpdateMovieAsModerator(forms.ModelForm):
     class Meta:
@@ -168,6 +180,14 @@ class UpdateMovieAsModerator(forms.ModelForm):
             ),
         }
 
+    def clean_ean(self):
+        ean = (self.cleaned_data.get("ean") or "").strip()
+        if not SAFE_EAN_PATTERN.fullmatch(ean):
+            raise forms.ValidationError(
+                _("EAN/GTIN may only contain letters and digits (max. 14 characters).")
+            )
+        return ean
+
 
 class UpdateMovieUserList(forms.ModelForm):
     class Meta:
@@ -186,6 +206,7 @@ class UpdateMovieUserList(forms.ModelForm):
             "url_custom",
             "url_name",
             "cabinet",
+            "shelf",
         ]
         exclude = [
             "user",
@@ -206,7 +227,14 @@ class UpdateMovieUserList(forms.ModelForm):
         super().__init__(*args, **kwargs)
 
         if user:
-            self.fields["cabinet"].queryset = UserCabinet.objects.filter(user=user)
+            self.fields["cabinet"].queryset = UserCabinet.objects.filter(
+                user=user
+            ).order_by("name")
+            self.fields["shelf"].queryset = (
+                CabinetShelf.objects.filter(cabinet__user=user)
+                .select_related("cabinet")
+                .order_by("name")
+            )
 
     def clean_inventory_code(self):
         inventory_code = self.cleaned_data["inventory_code"]
@@ -226,48 +254,35 @@ class UpdateMovieUserList(forms.ModelForm):
 
         return inventory_code
 
+    def clean_url_custom(self):
+        url_custom = (self.cleaned_data.get("url_custom") or "").strip()
+        if not url_custom:
+            return ""
 
-class CabinetAddForm(forms.ModelForm):
-    class Meta:
-        model = UserCabinet
-        fields = ["name"]
+        validator = URLValidator(schemes=["http", "https"])
+        try:
+            validator(url_custom)
+        except ValidationError:
+            raise forms.ValidationError(
+                _("Enter a valid URL starting with http:// or https://.")
+            )
 
-        widgets = {
-            "name": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "placeholder": _("e.g. Living Room Cabinet"),
-                }
-            ),
-        }
+        return url_custom
 
-    def __init__(self, *args, **kwargs):
-        self.user = kwargs.pop("user", None)
-        super().__init__(*args, **kwargs)
+    def clean(self):
+        cleaned_data = super().clean()
+        cabinet = cleaned_data.get("cabinet")
+        shelf = cleaned_data.get("shelf")
 
-    def clean_name(self):
-        name = self.cleaned_data.get("name")
+        if shelf and not cabinet:
+            cleaned_data["cabinet"] = shelf.cabinet
+        elif shelf and cabinet and shelf.cabinet_id != cabinet.id:
+            self.add_error(
+                "shelf",
+                _("The selected shelf does not belong to the selected cabinet."),
+            )
 
-        if UserCabinet.objects.filter(user=self.user, name=name).exists():
-            raise forms.ValidationError(_("You already have a cabinet with this name."))
-
-        return name
-
-
-class CabinetDeleteForm(forms.Form):
-    cabinet = forms.ModelChoiceField(
-        queryset=UserCabinet.objects.none(),
-        label=_("Cabinet to delete"),
-        empty_label=_("--- Choose a cabinet ---"),
-        widget=forms.Select(attrs={"class": "form-select"}),
-    )
-
-    def __init__(self, *args, **kwargs):
-        self.user = kwargs.pop("user", None)
-        super().__init__(*args, **kwargs)
-
-        if self.user:
-            self.fields["cabinet"].queryset = UserCabinet.objects.filter(user=self.user)
+        return cleaned_data
 
 
 class AddMovieForm(forms.Form):
