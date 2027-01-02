@@ -798,11 +798,22 @@ def view_log_list(request):
             )
         return redirect("view_log_list")
 
-    date_from = request.GET.get("date_from", "").strip()
-    date_to = request.GET.get("date_to", "").strip()
+    default_date_from = (
+        timezone.localdate(user.date_joined) if user.date_joined else None
+    )
+    default_date_to = timezone.localdate()
 
-    parsed_date_from = parse_date(date_from) if date_from else None
-    parsed_date_to = parse_date(date_to) if date_to else None
+    if "date_from" in request.GET:
+        raw_date_from = request.GET.get("date_from", "").strip()
+        parsed_date_from = parse_date(raw_date_from) if raw_date_from else None
+    else:
+        parsed_date_from = default_date_from
+
+    if "date_to" in request.GET:
+        raw_date_to = request.GET.get("date_to", "").strip()
+        parsed_date_to = parse_date(raw_date_to) if raw_date_to else None
+    else:
+        parsed_date_to = default_date_to
 
     if parsed_date_from:
         view_logs = view_logs.filter(view_date__date__gte=parsed_date_from)
